@@ -415,7 +415,7 @@ USAGE_JOB = "simplepay-payslip-usage-scan"
 def payslip_lines(detail):
     """Yield (code, amount) for every non-total line of a GET /payslips/:id response.
 
-    Shape: {"income": [[code, amt], ...], "deduction": [...], "grand_total": [...],
+    Shape: {"income": [[code, amt], ...], "allowance": [...], "deduction": [...], "grand_total": [...],
             "sideline": [[group, [[code, amt], ...]], ...]}; custom codes are ints.
     """
     if not isinstance(detail, dict):
@@ -426,7 +426,7 @@ def payslip_lines(detail):
             if isinstance(pair, (list, tuple)) and len(pair) == 2 and not isinstance(pair[1], list):
                 yield pair
 
-    for section in ("income", "deduction", "grand_total"):
+    for section in ("income", "allowance", "deduction", "grand_total"):
         yield from ((_str(c), a) for c, a in pairs(detail.get(section)) if _str(c) not in TOTAL_CODES)
     for group in detail.get("sideline") or []:
         if isinstance(group, (list, tuple)) and len(group) == 2 and isinstance(group[1], list):

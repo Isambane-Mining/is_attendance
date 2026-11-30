@@ -51,6 +51,13 @@ def _section_total(detail, section):
 	return 0.0
 
 
+def _sub_total(detail, code):
+	for line_code, amount in detail.get("sub_total") or []:
+		if _str(line_code) == code:
+			return flt(amount)
+	return None
+
+
 def _nett_pay(detail):
 	for code, amount in detail.get("grand_total") or []:
 		if _str(code) == "nett_pay":
@@ -99,7 +106,11 @@ def build_slip_rows(detail, client_id, mapping, catalogue, components):
 		               if not (r["do_not_include_in_total"] or r["statistical_component"])), 2)
 
 	gross, deductions, net = total("earnings"), total("deductions"), _nett_pay(detail)
-	checks = (("gross", gross, _section_total(detail, "income")),
+	# SimplePay gross = income + allowances (its sub_total gross_earnings when present).
+	simplepay_gross = _sub_total(detail, "gross_earnings")
+	if simplepay_gross is None:
+		simplepay_gross = flt(_section_total(detail, "income") + _section_total(detail, "allowance"), 2)
+	checks = (("gross", gross, simplepay_gross),
 	          ("deductions", deductions, _section_total(detail, "deduction")),
 	          ("net", flt(gross - deductions, 2), net))
 	for label, ours, theirs in checks:
