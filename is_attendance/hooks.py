@@ -79,12 +79,14 @@ permission_query_conditions = {
 	"Clocking Adjustment": "is_attendance.permissions.clocking_adjustment_permission_query_conditions",
 	"Salary Slip": "is_attendance.permissions.salary_slip_permission_query_conditions",
 	"Salary Structure Assignment": "is_attendance.permissions.salary_structure_assignment_permission_query_conditions",
+	"Salary Structure": "is_attendance.permissions.salary_structure_permission_query_conditions",
 }
 has_permission = {
 	"Employee Checkin": "is_attendance.permissions.employee_checkin_has_permission",
 	"Clocking Adjustment": "is_attendance.permissions.clocking_adjustment_has_permission",
 	"Salary Slip": "is_attendance.permissions.salary_slip_has_permission",
 	"Salary Structure Assignment": "is_attendance.permissions.salary_structure_assignment_has_permission",
+	"Salary Structure": "is_attendance.permissions.salary_structure_has_permission",
 }
 doctype_js = {
 	"SimplePay Settings": "public/js/simplepay_settings.js",
