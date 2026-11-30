@@ -1,0 +1,32 @@
+{
+ "app": "is_attendance",
+ "creation": "2026-11-30 14:41:32.357748",
+ "docstatus": 0,
+ "doctype": "Dock",
+ "idx": 0,
+ "items": [
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "home",
+   "link_to": "IS Attendance",
+   "link_type": "Workspace",
+   "title": "Home"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "timer-reset",
+   "link_to": "Attendance",
+   "link_type": "Sidebar",
+   "title": "Attendance"
+  }
+ ],
+ "modified": "2026-11-30 14:41:32.357748",
+ "modified_by": "Administrator",
+ "mount_on": "is_attendance",
+ "name": "is_attendance",
+ "owner": "Administrator",
+ "standard": 1,
+ "user": ""
+}

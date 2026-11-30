@@ -68,6 +68,12 @@ scheduler_events = {
 		],
 	},
 }
+# Payroll reports: employee-scoped for everyone but HR Manager (is_attendance.report_security).
+override_whitelisted_methods = {
+	"frappe.desk.query_report.run": "is_attendance.report_security.run",
+	"frappe.desk.query_report.export_query": "is_attendance.report_security.export_query",
+	"frappe.core.doctype.prepared_report.prepared_report.make_prepared_report": "is_attendance.report_security.make_prepared_report",
+}
 permission_query_conditions = {
 	"Employee Checkin": "is_attendance.permissions.employee_checkin_permission_query_conditions",
 	"Clocking Adjustment": "is_attendance.permissions.clocking_adjustment_permission_query_conditions",
