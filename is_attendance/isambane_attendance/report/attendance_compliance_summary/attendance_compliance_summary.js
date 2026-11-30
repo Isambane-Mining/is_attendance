@@ -28,8 +28,11 @@ frappe.query_reports["Attendance Compliance Summary"] = {
 		{
 			fieldname: "branch",
 			label: __("Branch"),
-			fieldtype: "Link",
+			fieldtype: "MultiSelectList",
 			options: "Branch",
+			get_data: function (txt) {
+				return frappe.db.get_link_options("Branch", txt);
+			},
 		},
 		{
 			fieldname: "department",

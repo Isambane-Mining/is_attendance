@@ -62,6 +62,44 @@ frappe.ui.form.on('SimplePay Settings', {
             );
         }, __('SimplePay'));
 
+        frm.add_custom_button(__('Import Salary Structures'), () => {
+            if (frm.is_dirty()) {
+                frappe.msgprint(__('Save Settings before importing Salary Structures.'));
+                return;
+            }
+            frappe.confirm(
+                __('Create a Salary Structure and Assignment for each mapped SimplePay employee from their SimplePay pay setup? Unchanged setups are skipped; changed setups get a new version. Read-only against SimplePay (one request per employee).'),
+                () => frappe.call({
+                    method: 'is_attendance.controllers.simplepay_structures.queue_structure_import',
+                    freeze: true,
+                    callback(r) {
+                        if (r.message?.queued) {
+                            frappe.msgprint(__('Salary Structure import queued. Results are in the background job log; failures go to Error Log.'));
+                        }
+                    }
+                })
+            );
+        }, __('SimplePay'));
+
+        frm.add_custom_button(__('Import Salary Slips'), () => {
+            if (frm.is_dirty()) {
+                frappe.msgprint(__('Save Settings before importing Salary Slips.'));
+                return;
+            }
+            frappe.confirm(
+                __('Import every finalised SimplePay payslip not yet imported as a submitted Salary Slip with SimplePay\'s exact figures (not recalculated)? Payslips with unmapped lines or totals that don\'t reconcile are skipped and listed in Error Log. Read-only against SimplePay; can take an hour.'),
+                () => frappe.call({
+                    method: 'is_attendance.controllers.simplepay_slips.queue_slip_import',
+                    freeze: true,
+                    callback(r) {
+                        if (r.message?.queued) {
+                            frappe.msgprint(__('Salary Slip import queued. Skipped payslips are listed in Error Log.'));
+                        }
+                    }
+                })
+            );
+        }, __('SimplePay'));
+
         // Offer only Salary Components that fit the row's SimplePay line type. The fixed
         // line type -> component type pairing lives server-side (simplepay_mapping.MAPPABLE_LINE_TYPES).
         frm.set_query('salary_component', 'remuneration_mappings', (doc, cdt, cdn) => ({

@@ -70,3 +70,22 @@ class WatchGroup(Document):
 					)
 				)
 			seen.add(key)
+
+
+@frappe.whitelist()
+def get_matching_employees(designation: str | None = None, branch: str | None = None) -> list[dict]:
+	"""Active Employees matching Designation and/or Branch (both ANDed
+	together when both are given) - backs the "Add by Designation/Branch"
+	button on the Watch Group form (watch_group.js), which adds whichever
+	of these aren't already on the Employees table as new rows rather
+	than requiring them to be picked one at a time."""
+	if not designation and not branch:
+		frappe.throw(_("Give a Designation, a Branch, or both."))
+
+	filters = {"status": "Active"}
+	if designation:
+		filters["designation"] = designation
+	if branch:
+		filters["branch"] = branch
+
+	return frappe.get_all("Employee", filters=filters, fields=["name as employee", "employee_name"], order_by="employee_name")

@@ -34,6 +34,24 @@ const AD_DAY_TYPES = ["weekday", "saturday", "sunday"];
 const AD_DAY_TYPE_LABELS = { weekday: __("Weekday"), saturday: __("Saturday"), sunday: __("Sunday") };
 const AD_DAY_TYPE_COLORS = { weekday: "#3b82f6", saturday: "#f59e0b", sunday: "#ef4444" };
 
+// Matches attendance_compliance_summary.HOUR_METRICS - Normal Time/Over-Time
+// (per-employee-per-month averaging split) and Sunday Time/Public Holiday
+// Time (all hours worked that day, unconditionally), one column each on
+// the main table, right after Branch.
+const AD_HOUR_METRICS = ["normal_hours", "overtime_hours", "sunday_hours", "public_holiday_hours"];
+const AD_HOUR_METRIC_LABELS = {
+	normal_hours: __("Normal Time"),
+	overtime_hours: __("Over-Time"),
+	sunday_hours: __("Sunday Time"),
+	public_holiday_hours: __("Public Holiday Time"),
+};
+const AD_HOUR_METRIC_COLORS = {
+	normal_hours: "#3b82f6",
+	overtime_hours: "#f97316",
+	sunday_hours: "#ef4444",
+	public_holiday_hours: "#8b5cf6",
+};
+
 frappe.pages["attendance-dashboard"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
 		parent: wrapper,
@@ -54,13 +72,17 @@ is_attendance.AttendanceDashboard = class AttendanceDashboard {
 		// meta synchronously (frappe.get_meta) - on a real document form
 		// that's always pre-loaded before the form renders, but a bare
 		// Page never fetches it, so creating the field before this
-		// resolves throws and aborts the rest of the page's setup. Load it
-		// explicitly first.
+		// resolves throws and aborts the rest of the page's setup. Load
+		// both Table MultiSelect fields' child doctypes explicitly first -
+		// with_doctype takes one doctype at a time, so the second is
+		// nested in the first's callback.
 		frappe.model.with_doctype("Attendance Dashboard Employee", () => {
-			ad_ensure_style();
-			this.make_filters();
-			this.make_body();
-			this.run();
+			frappe.model.with_doctype("Attendance Dashboard Branch", () => {
+				ad_ensure_style();
+				this.make_filters();
+				this.make_body();
+				this.run();
+			});
 		});
 	}
 
@@ -95,8 +117,9 @@ is_attendance.AttendanceDashboard = class AttendanceDashboard {
 		this.filters.branch = this.page.add_field({
 			fieldname: "branch",
 			label: __("Branch"),
-			fieldtype: "Link",
-			options: "Branch",
+			fieldtype: "Table MultiSelect",
+			options: "Attendance Dashboard Branch",
+			description: __("Leave blank for every branch you're permitted to see, or pick one or several."),
 			change: () => this.run(),
 		});
 
@@ -242,6 +265,7 @@ is_attendance.AttendanceDashboard = class AttendanceDashboard {
 		// "..."}), not plain employee names - the report/export filters
 		// want the names.
 		values.employees = (values.employees || []).map((row) => row.employee);
+		values.branch = (values.branch || []).map((row) => row.branch);
 		return values;
 	}
 
@@ -275,6 +299,7 @@ is_attendance.AttendanceDashboard = class AttendanceDashboard {
 	render_stats(rows) {
 		const metric_totals = { missed: 0, no_out: 0, no_in: 0, late_in: 0, early_out: 0 };
 		const day_type_totals = { weekday: 0, saturday: 0, sunday: 0 };
+		const hour_totals = { normal_hours: 0, overtime_hours: 0, sunday_hours: 0, public_holiday_hours: 0 };
 		let employees_with_issues = 0;
 
 		for (const row of rows) {
@@ -289,6 +314,10 @@ is_attendance.AttendanceDashboard = class AttendanceDashboard {
 				}
 			}
 			if (row_has_issue) employees_with_issues += 1;
+
+			for (const metric of AD_HOUR_METRICS) {
+				hour_totals[metric] += flt(row[metric] || 0);
+			}
 		}
 
 		const total_flags = AD_METRICS.reduce((sum, metric) => sum + metric_totals[metric], 0);
@@ -322,10 +351,10 @@ is_attendance.AttendanceDashboard = class AttendanceDashboard {
 				.join("")
 		);
 
-		this.render_charts(rows.length, employees_with_issues, metric_totals, total_flags, day_type_totals);
+		this.render_charts(rows.length, employees_with_issues, metric_totals, total_flags, day_type_totals, hour_totals);
 	}
 
-	render_charts(total_employees, employees_with_issues, metric_totals, total_flags, day_type_totals) {
+	render_charts(total_employees, employees_with_issues, metric_totals, total_flags, day_type_totals, hour_totals) {
 		this.$charts_row.html(`
 			<div class="ad-chart-card">
 				<div class="ad-chart-title">${__("Compliance Flags Breakdown")}</div>
@@ -338,6 +367,10 @@ is_attendance.AttendanceDashboard = class AttendanceDashboard {
 			<div class="ad-chart-card">
 				<div class="ad-chart-title">${__("Flags by Day Type")}</div>
 				<div id="ad-chart-daytype"></div>
+			</div>
+			<div class="ad-chart-card">
+				<div class="ad-chart-title">${__("Hours: Normal / Overtime / Sunday / Public Holiday")}</div>
+				<div id="ad-chart-hours"></div>
 			</div>
 		`);
 
@@ -368,6 +401,16 @@ is_attendance.AttendanceDashboard = class AttendanceDashboard {
 			day_types_present.map((day_type) => AD_DAY_TYPE_COLORS[day_type]),
 			total_day_type_flags
 		);
+
+		const hour_metrics_present = AD_HOUR_METRICS.filter((metric) => hour_totals[metric] > 0);
+		const total_hours = AD_HOUR_METRICS.reduce((sum, metric) => sum + hour_totals[metric], 0);
+		ad_render_donut(
+			"#ad-chart-hours",
+			hour_metrics_present.map((metric) => AD_HOUR_METRIC_LABELS[metric]),
+			hour_metrics_present.map((metric) => Math.round(hour_totals[metric] * 100) / 100),
+			hour_metrics_present.map((metric) => AD_HOUR_METRIC_COLORS[metric]),
+			Math.round(total_hours * 100) / 100
+		);
 	}
 
 	render_table(columns, rows) {
@@ -381,13 +424,15 @@ is_attendance.AttendanceDashboard = class AttendanceDashboard {
 		// filter set must never be shown under a new set of results.
 		this._detail_cache = {};
 
-		const colspan = AD_METRICS.length + 5;
+		const colspan = AD_METRICS.length + AD_HOUR_METRICS.length + 6;
 
 		const header = `
 			<th class="ad-col-narrow"></th>
 			<th class="ad-col-code">${__("Employee")}</th>
 			<th>${__("Employee Name")}</th>
 			<th class="ad-col-code">${__("Branch")}</th>
+			<th class="ad-col-narrow">${__("Total Hours")}</th>
+			${AD_HOUR_METRICS.map((metric) => `<th class="ad-col-narrow">${AD_HOUR_METRIC_LABELS[metric]}</th>`).join("")}
 			${AD_METRICS.map((metric) => `<th class="ad-col-narrow">${AD_METRIC_LABELS[metric]}</th>`).join("")}
 			<th class="ad-col-action"></th>
 		`;
@@ -396,12 +441,18 @@ is_attendance.AttendanceDashboard = class AttendanceDashboard {
 			.map((row) => {
 				const employee = frappe.utils.escape_html(row.employee ?? "");
 				const row_has_issue = AD_METRICS.some((metric) => row[`total_${metric}`]);
+				const total_hours_value = flt(row.total_hours ?? 0);
 				return `
 					<tr class="ad-summary-row ${row_has_issue ? "ad-row-issue" : ""}" data-employee="${employee}">
 						<td class="ad-drill-toggle">&#9656;</td>
 						<td>${employee}</td>
 						<td class="ad-col-truncate" title="${frappe.utils.escape_html(row.employee_name ?? "")}">${frappe.utils.escape_html(row.employee_name ?? "")}</td>
 						<td class="ad-col-truncate" title="${frappe.utils.escape_html(row.branch ?? "")}">${frappe.utils.escape_html(row.branch ?? "")}</td>
+						<td><strong>${total_hours_value.toFixed(2)}</strong></td>
+						${AD_HOUR_METRICS.map((metric) => {
+							const value = flt(row[metric] ?? 0);
+							return `<td>${value ? value.toFixed(2) : `<span class="text-muted">0.00</span>`}</td>`;
+						}).join("")}
 						${AD_METRICS.map((metric) => {
 							const value = row[`total_${metric}`] ?? 0;
 							return `<td>${value ? `<span class="ad-badge">${value}</span>` : `<span class="text-muted">0</span>`}</td>`;

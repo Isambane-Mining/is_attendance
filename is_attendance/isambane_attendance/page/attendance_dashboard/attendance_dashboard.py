@@ -44,15 +44,18 @@ from io import BytesIO
 
 import frappe
 from frappe import _
-from frappe.utils import add_days, add_months, flt, get_first_day, get_last_day, getdate, now_datetime
+from frappe.utils import add_days, flt, getdate, now_datetime
 
 from is_attendance.isambane_attendance.report.attendance_compliance_summary.attendance_compliance_summary import (
 	DAY_TYPES,
 	DEFAULT_END_TIME,
+	DEFAULT_NORMAL_HOURS_THRESHOLD,
 	DEFAULT_START_TIME,
+	HOUR_METRICS,
 	METRICS,
 	_classify_day,
 	_get_checkins_grouped,
+	_month_buckets,
 	_resolve_employees,
 	compute,
 )
@@ -84,6 +87,8 @@ DAILY_SHEET_COLUMNS = [
 	("in_time", "In"),
 	("out_time", "Out"),
 	("hours_worked", "Hours Worked"),
+	("sunday_hours", "Sunday Hours"),
+	("public_holiday_hours", "Public Holiday Hours"),
 	("public_holiday", "Public Holiday"),
 	("on_leave", "On Leave"),
 	("half_day_leave", "Half Day Leave"),
@@ -167,8 +172,6 @@ def get_daily_detail(filters=None, employee=None):
 # unconditionally rather than exposing three more filters this section has
 # no use for.
 # ---------------------------------------------------------------------------
-
-DEFAULT_NORMAL_HOURS_THRESHOLD = 195.0
 
 # (band key, display label, inclusive lower bound, exclusive upper bound).
 # An employee with exactly 0 overtime that month isn't counted in any band -
@@ -303,29 +306,6 @@ def _build_overtime_rows(
 	return rows
 
 
-def _month_buckets(from_date, to_date) -> list[dict]:
-	"""One entry per calendar month the range touches, each clipped display
-	label/key keyed by that month's own first day - e.g. a range entirely
-	within one month returns a single bucket, a range spanning a few months
-	returns one per month, matching the "single month -> one column,
-	multiple months -> one column each" requirement directly from the
-	number of buckets returned, with no separate single/multi-month code
-	path needed."""
-	buckets = []
-	current = get_first_day(from_date)
-	while current <= to_date:
-		buckets.append(
-			{
-				"key": current.strftime("%Y-%m"),
-				"label": current.strftime("%B %Y"),
-				"start": current,
-				"end": get_last_day(current),
-			}
-		)
-		current = add_months(current, 1)
-	return buckets
-
-
 TIME_FIELDS = {"in_time", "out_time"}
 DATE_FIELDS = {"date"}
 # Which category Excel's own Format Cells dialog shows (Date/Time vs
@@ -400,14 +380,20 @@ def _write_daily_sheet(sheet, title: str, day_rows: list[dict]):
 	sheet.row_dimensions[2].height = 26
 
 	date_col = _daily_column_letter("date")
+	day_type_col = _daily_column_letter("day_type")
 	in_col = _daily_column_letter("in_time")
 	out_col = _daily_column_letter("out_time")
+	hours_worked_col = _daily_column_letter("hours_worked")
+	public_holiday_col = _daily_column_letter("public_holiday")
 
 	for row_offset, row in enumerate(day_rows):
 		row_index = DAILY_SHEET_DATA_START_ROW + row_offset
 		date_ref = f"{date_col}{row_index}"
+		day_type_ref = f"{day_type_col}{row_index}"
 		in_ref = f"{in_col}{row_index}"
 		out_ref = f"{out_col}{row_index}"
+		hours_worked_ref = f"{hours_worked_col}{row_index}"
+		public_holiday_ref = f"{public_holiday_col}{row_index}"
 
 		for col_index, (fieldname, _label) in enumerate(DAILY_SHEET_COLUMNS, start=1):
 			if fieldname == "day":
@@ -441,6 +427,21 @@ def _write_daily_sheet(sheet, title: str, day_rows: list[dict]):
 				# what's shown here, same as anyone doing =Out-In by hand
 				# would get.
 				value = f"=IF(AND({in_ref}<>\"\",{out_ref}<>\"\"),({out_ref}-{in_ref})*24,0)"
+			elif fieldname == "sunday_hours":
+				# Live formula off this row's own Day Type/Public Holiday/
+				# Hours Worked cells (all formulas or direct values
+				# themselves). Excludes a day that's also a Public Holiday
+				# - matches compute()'s own elif chain (holiday takes
+				# precedence over Sunday), which otherwise rarely but
+				# genuinely double-counts a day that's both (e.g. a fixed-
+				# date SA public holiday landing on a Sunday some years).
+				value = f'=IF(AND({day_type_ref}="Sunday",{public_holiday_ref}=""),{hours_worked_ref},0)'
+			elif fieldname == "public_holiday_hours":
+				# Same idea off the Public Holiday cell - non-blank means
+				# this date is a SA public holiday (see get_sa_public_holidays()),
+				# regardless of the "Exclude Public Holidays" filter, which
+				# only suppresses the compliance flags, not this.
+				value = f'=IF({public_holiday_ref}<>"",{hours_worked_ref},0)'
 			else:
 				value = _excel_value(row.get(fieldname))
 
@@ -450,7 +451,7 @@ def _write_daily_sheet(sheet, title: str, day_rows: list[dict]):
 				cell.number_format = DATE_NUMBER_FORMAT
 			elif fieldname in TIME_FIELDS:
 				cell.number_format = TIME_NUMBER_FORMAT
-			elif fieldname == "hours_worked":
+			elif fieldname in ("hours_worked", "sunday_hours", "public_holiday_hours"):
 				cell.number_format = "0.00"
 			if fieldname not in ("day", "day_type", "public_holiday"):
 				cell.alignment = center_align
@@ -462,6 +463,8 @@ def _write_daily_sheet(sheet, title: str, day_rows: list[dict]):
 		"in_time": 8,
 		"out_time": 8,
 		"hours_worked": 11,
+		"sunday_hours": 12,
+		"public_holiday_hours": 16,
 		"public_holiday": 20,
 		"on_leave": 9,
 		"half_day_leave": 14,
@@ -500,8 +503,12 @@ def _write_report_sheet(
 	identity_columns = [("employee", "Employee"), ("employee_name", "Employee Name"), ("branch", "Branch")]
 	metric_fieldnames = ["total"] + [metric for metric, _label in METRICS]
 	metric_labels = ["Total"] + [METRIC_LABELS[metric] for metric in metric_fieldnames[1:]]
+	# "Total Hours" leads the group as a live SUM of the other 4 - not one
+	# of HOUR_METRICS itself (that list also drives the pie chart, which
+	# must never get a 5th "sum of the other slices" slice).
+	hour_labels = ["Total Hours"] + [label for _fieldname, label in HOUR_METRICS]
 
-	column_count = len(identity_columns) + len(DAY_TYPES) * len(metric_fieldnames)
+	column_count = len(identity_columns) + len(hour_labels) + len(DAY_TYPES) * len(metric_fieldnames)
 
 	# Title row
 	sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=column_count)
@@ -523,6 +530,25 @@ def _write_report_sheet(
 		for r in (2, 3):
 			sheet.cell(row=r, column=col).border = border
 		col += 1
+
+	# "Hours" group - Total Hours, then Normal Time/Over-Time/Sunday Time/
+	# Public Holiday Time, same single group header style as each day
+	# type below.
+	hours_end_col = col + len(hour_labels) - 1
+	sheet.merge_cells(start_row=2, start_column=col, end_row=2, end_column=hours_end_col)
+	hours_group_cell = sheet.cell(row=2, column=col, value="Hours")
+	hours_group_cell.font = group_font
+	hours_group_cell.fill = group_fill
+	hours_group_cell.alignment = center_align
+	for c in range(col, hours_end_col + 1):
+		sheet.cell(row=2, column=c).border = border
+	for offset, label in enumerate(hour_labels):
+		cell = sheet.cell(row=3, column=col + offset, value=label)
+		cell.font = header_font
+		cell.fill = header_fill
+		cell.alignment = header_align
+		cell.border = border
+	col = hours_end_col + 1
 
 	# One merged group header per day type, spanning its metric columns,
 	# with the individual metric names on the row below.
@@ -569,6 +595,49 @@ def _write_report_sheet(
 				cell.alignment = center_align
 			col += 1
 
+		# Total Hours leads the group as a live SUM of the 4 columns
+		# written right after it below (their own column letters are
+		# fixed regardless of write order - a formula string just names
+		# them, it doesn't need them to already have a value).
+		total_hours_col = col
+		first_metric_col = get_column_letter(col + 1)
+		last_metric_col = get_column_letter(col + len(HOUR_METRICS))
+		total_cell = sheet.cell(
+			row=row_index,
+			column=total_hours_col,
+			value=f"=SUM({first_metric_col}{row_index}:{last_metric_col}{row_index})",
+		)
+		total_cell.border = border
+		total_cell.alignment = center_align
+		total_cell.number_format = "0.00"
+		total_cell.font = Font(bold=True)
+		col += 1
+
+		for fieldname, _label in HOUR_METRICS:
+			if fieldname in ("sunday_hours", "public_holiday_hours"):
+				# Live SUM over that employee's own daily sheet - both of
+				# those columns are themselves formulas there (see
+				# _write_daily_sheet), so this can never drift from it.
+				daily_col = _daily_column_letter(fieldname)
+				day_range = f"{sheet_ref}!${daily_col}${DAILY_SHEET_DATA_START_ROW}:${daily_col}${last_row}"
+				value = f"=SUM({day_range})"
+			else:
+				# Normal Time/Over-Time come from the per-employee-per-month
+				# averaging split (see attendance_compliance_summary.compute())
+				# - not something expressible as a single-cell formula off
+				# the daily sheet without replicating that month-bucketing
+				# logic in Excel, so these two are the one deliberate
+				# exception to this sheet's "always a live formula" rule,
+				# same reasoning as compute()'s own hours_worked already
+				# being allowed to disagree with this workbook's day-by-day
+				# Out-In formula (see module docstring).
+				value = row.get(fieldname, 0.0)
+			cell = sheet.cell(row=row_index, column=col, value=value)
+			cell.border = border
+			cell.alignment = center_align
+			cell.number_format = "0.00"
+			col += 1
+
 		for day_type in DAY_TYPES:
 			day_range = f"{sheet_ref}!${day_type_col}${DAILY_SHEET_DATA_START_ROW}:${day_type_col}${last_row}"
 
@@ -588,19 +657,111 @@ def _write_report_sheet(
 				cell.alignment = center_align
 				col += 1
 
+	_write_hours_pie_chart(sheet, summary_rows, data_start_row)
+
 	# Column widths - identity columns wider, metric columns narrow now
 	# that they're no longer prefixed with the day-type name.
 	sheet.column_dimensions["A"].width = 12
 	sheet.column_dimensions["B"].width = 22
 	sheet.column_dimensions["C"].width = 14
-	metric_width = {"Total": 8, "Missed": 9, "No Out": 9, "No In": 8, "Late In": 9, "Early Out": 10}
 	col = 4
+	for _label in hour_labels:
+		sheet.column_dimensions[get_column_letter(col)].width = 13
+		col += 1
+	metric_width = {"Total": 8, "Missed": 9, "No Out": 9, "No In": 8, "Late In": 9, "Early Out": 10}
 	for _day_type in DAY_TYPES:
 		for label in metric_labels:
 			sheet.column_dimensions[get_column_letter(col)].width = metric_width.get(label, 9)
 			col += 1
 
 	sheet.freeze_panes = f"D{data_start_row}"
+
+
+HOUR_METRIC_COLORS = [
+	"3B82F6",  # Normal Time
+	"F97316",  # Over-Time
+	"EF4444",  # Sunday Time
+	"8B5CF6",  # Public Holiday Time
+]
+
+
+def _write_hours_pie_chart(sheet, summary_rows: list[dict], data_start_row: int) -> None:
+	"""A small label/SUM-formula table just below the main data (every
+	employee's own Normal/Over-Time/Sunday/Public Holiday columns summed
+	down), feeding a native Excel pie chart built from that table - same 4
+	categories and colours as the Dashboard page's own "Hours" donut, so
+	the aggregate is visible at a glance in the exported workbook too,
+	without needing the page."""
+	from openpyxl.chart import PieChart, Reference
+	from openpyxl.chart.label import DataLabelList
+	from openpyxl.chart.marker import DataPoint
+	from openpyxl.chart.shapes import GraphicalProperties
+	from openpyxl.styles import Font
+	from openpyxl.utils import get_column_letter
+
+	if not summary_rows:
+		return
+
+	last_data_row = data_start_row + len(summary_rows) - 1
+	summary_start_row = last_data_row + 3
+
+	sheet.cell(row=summary_start_row - 1, column=1, value="Hours Summary").font = Font(bold=True, size=12)
+
+	# Column layout in the per-employee data rows above: identity columns
+	# (1..len(identity_columns)), then Total Hours, then the 4 HOUR_METRICS
+	# - see _write_report_sheet. len(identity_columns) is always 3 there;
+	# hardcoded here too rather than threading it through as a parameter,
+	# since both places are only ever this one fixed layout.
+	total_hours_col = get_column_letter(4)
+	hour_cols = [get_column_letter(5 + offset) for offset in range(len(HOUR_METRICS))]
+
+	# Row 1 of the mini table: Total Hours, summed straight from each
+	# employee's own Total Hours column (itself already a SUM of that
+	# row's 4 categories) rather than re-summing the 4 categories again -
+	# one source of truth either way, this is just the shorter formula.
+	sheet.cell(row=summary_start_row, column=1, value="Total Hours")
+	sheet.cell(
+		row=summary_start_row,
+		column=2,
+		value=f"=SUM({total_hours_col}{data_start_row}:{total_hours_col}{last_data_row})",
+	)
+
+	# Rows 2..5: the 4 categories - these, not the Total Hours row above,
+	# are what the pie chart itself is built from (a slice for Total
+	# Hours would dwarf every real category and defeat the whole point of
+	# a breakdown chart).
+	categories_start_row = summary_start_row + 1
+	for offset, (_fieldname, label) in enumerate(HOUR_METRICS):
+		row_index = categories_start_row + offset
+		sheet.cell(row=row_index, column=1, value=label)
+		col_letter = hour_cols[offset]
+		sheet.cell(
+			row=row_index,
+			column=2,
+			value=f"=SUM({col_letter}{data_start_row}:{col_letter}{last_data_row})",
+		)
+	summary_end_row = categories_start_row + len(HOUR_METRICS) - 1
+
+	chart = PieChart()
+	chart.title = "Hours Breakdown"
+	chart.height = 8
+	chart.width = 12
+	data = Reference(sheet, min_col=2, min_row=categories_start_row, max_row=summary_end_row)
+	labels = Reference(sheet, min_col=1, min_row=categories_start_row, max_row=summary_end_row)
+	chart.add_data(data, titles_from_data=False)
+	chart.set_categories(labels)
+	chart.dataLabels = DataLabelList()
+	chart.dataLabels.showPercent = True
+
+	series = chart.series[0]
+	data_points = []
+	for i, color in enumerate(HOUR_METRIC_COLORS):
+		point = DataPoint(idx=i)
+		point.graphicalProperties = GraphicalProperties(solidFill=color)
+		data_points.append(point)
+	series.data_points = data_points
+
+	sheet.add_chart(chart, f"A{summary_end_row + 2}")
 
 
 def _daily_column_letter(fieldname: str) -> str:

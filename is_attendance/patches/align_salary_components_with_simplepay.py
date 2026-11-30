@@ -152,9 +152,12 @@ def _handling(spec, meta):
 		"za_exclude_from_irp5": 0,
 	}
 	values["is_tax_applicable"] = taxable
+	# SimplePay pro-rates for partial periods itself; HRMS must not pro-rate the imported
+	# amounts again (and HRMS rejects formula rows on payment-day-dependent components).
+	values["depends_on_payment_days"] = 0
 	if benefit:
 		# Non-cash fringe benefit: taxed and reported, never paid or posted.
-		values.update(do_not_include_in_total=1, do_not_include_in_accounts=1, depends_on_payment_days=0)
+		values.update(do_not_include_in_total=1, do_not_include_in_accounts=1)
 	return {k: v for k, v in values.items() if meta.has_field(k)}
 
 

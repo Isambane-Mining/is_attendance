@@ -73,7 +73,7 @@ from datetime import datetime, time as dt_time, timedelta
 
 import frappe
 from frappe import _
-from frappe.utils import add_days, cint, get_datetime, get_time, getdate
+from frappe.utils import add_days, add_months, cint, flt, get_datetime, get_first_day, get_last_day, get_time, getdate
 
 from is_attendance.controllers.attendance_sync import (
 	CLUSTER_SECONDS,
@@ -92,14 +92,81 @@ METRICS = [
 	("early_out", "Early Out"),
 ]
 
+# Normal Time/Over-Time/Sunday Time/Public Holiday Time - see compute()'s
+# own comment for the averaging rule. Shared with the Dashboard's Overtime
+# Distribution section (attendance_dashboard.py imports these two names
+# rather than defining its own copy), since both features split hours at
+# the same per-employee-per-month threshold and the user explicitly wants
+# one shared concept, not two that can drift apart.
+HOUR_METRICS = [
+	("normal_hours", "Normal Time"),
+	("overtime_hours", "Over-Time"),
+	("sunday_hours", "Sunday Time"),
+	("public_holiday_hours", "Public Holiday Time"),
+]
+DEFAULT_NORMAL_HOURS_THRESHOLD = 195.0
+
 DEFAULT_START_TIME = dt_time(6, 0, 0)
 DEFAULT_END_TIME = dt_time(16, 0, 0)
+
+
+def _month_buckets(from_date, to_date) -> list[dict]:
+	"""One entry per calendar month the range touches, each keyed by that
+	month's own first day - e.g. a range entirely within one month returns
+	a single bucket, a range spanning a few months returns one per month."""
+	buckets = []
+	current = get_first_day(from_date)
+	while current <= to_date:
+		buckets.append(
+			{
+				"key": current.strftime("%Y-%m"),
+				"label": current.strftime("%B %Y"),
+				"start": current,
+				"end": get_last_day(current),
+			}
+		)
+		current = add_months(current, 1)
+	return buckets
+
+
+HOUR_METRIC_COLORS = {
+	"normal_hours": "#3b82f6",
+	"overtime_hours": "#f97316",
+	"sunday_hours": "#ef4444",
+	"public_holiday_hours": "#8b5cf6",
+}
 
 
 def execute(filters=None):
 	columns = get_columns()
 	data = get_data(filters or {})
-	return columns, data
+	chart = _get_hours_chart(data)
+	return columns, data, None, chart
+
+
+def _get_hours_chart(data: list[dict]) -> dict | None:
+	"""Aggregate Normal/Overtime/Sunday/Public Holiday hours across every
+	row shown, as a donut - same 4 metrics and colours as the Attendance
+	Dashboard page's own "Hours" chart (attendance_dashboard.js), so a
+	direct user of this Script Report (outside the Dashboard) sees the
+	same breakdown without needing the page at all."""
+	totals = {fieldname: 0.0 for fieldname, _label in HOUR_METRICS}
+	for row in data:
+		for fieldname, _label in HOUR_METRICS:
+			totals[fieldname] += row.get(fieldname) or 0.0
+
+	present = [(fieldname, label) for fieldname, label in HOUR_METRICS if totals[fieldname] > 0]
+	if not present:
+		return None
+
+	return {
+		"data": {
+			"labels": [_(label) for _fieldname, label in present],
+			"datasets": [{"values": [round(totals[fieldname], 2) for fieldname, _label in present]}],
+		},
+		"type": "donut",
+		"colors": [HOUR_METRIC_COLORS[fieldname] for fieldname, _label in present],
+	}
 
 
 def get_columns() -> list[dict]:
@@ -109,6 +176,12 @@ def get_columns() -> list[dict]:
 		{"label": _("Branch"), "fieldname": "branch", "fieldtype": "Link", "options": "Branch", "width": 110},
 		{"label": _("Company"), "fieldname": "company", "fieldtype": "Link", "options": "Company", "width": 150},
 	]
+
+	columns.append(
+		{"label": _("Total Hours"), "fieldname": "total_hours", "fieldtype": "Float", "precision": 2, "width": 110}
+	)
+	for fieldname, label in HOUR_METRICS:
+		columns.append({"label": _(label), "fieldname": fieldname, "fieldtype": "Float", "precision": 2, "width": 110})
 
 	for day_type in DAY_TYPES:
 		columns.append(
@@ -167,6 +240,11 @@ def compute(filters: dict) -> tuple[list[dict], dict[str, list[dict]]]:
 	start_time = _parse_time(filters.get("start_time")) or DEFAULT_START_TIME
 	end_time = _parse_time(filters.get("end_time")) or DEFAULT_END_TIME
 	threshold_minutes = cint(filters.get("threshold"))
+	# Same filter/default the Dashboard's Overtime Distribution section
+	# already exposes ("Normal Hours Threshold", default 195) - reused
+	# here rather than introducing a second one, since both are the same
+	# per-employee-per-month averaging arrangement.
+	normal_hours_threshold = flt(filters.get("normal_hours_threshold")) or DEFAULT_NORMAL_HOURS_THRESHOLD
 
 	# Weekends have never been flag-exempt by default (a Saturday/Sunday
 	# with zero clocking counts as Missed for every employee - deliberate,
@@ -201,6 +279,24 @@ def compute(filters: dict) -> tuple[list[dict], dict[str, list[dict]]]:
 		counts = {f"{day_type.lower()}_{metric}": 0 for day_type in DAY_TYPES for metric, _label in METRICS}
 		grand_totals = {f"total_{metric}": 0 for metric, _label in METRICS}
 		detail_rows = []
+
+		# Sunday Time and Public Holiday Time are always worked hours in
+		# full, regardless of exclude_weekends/exclude_public_holidays (those
+		# two toggles only suppress the 5 compliance flags above, not this -
+		# hours actually worked on one of these days are a calendar fact,
+		# not something a filter should make disappear). Normal Time/
+		# Over-Time instead come from averaging: every Weekday/Saturday
+		# hour that isn't a public holiday goes into a per-calendar-month
+		# pool, and the Normal Hours Threshold is applied once per month -
+		# same rule, and same clipping of a partial first/last month to
+		# from_date/to_date, as the Dashboard's Overtime Distribution
+		# section already uses (see _build_overtime_rows in
+		# attendance_dashboard.py) - this just sums the result across every
+		# month the range touches into one pair of totals per employee,
+		# rather than showing one column per month.
+		sunday_hours_total = 0.0
+		public_holiday_hours_total = 0.0
+		regular_hours_by_month: dict[str, float] = {}
 
 		current = from_date
 		while current <= to_date:
@@ -254,6 +350,15 @@ def compute(filters: dict) -> tuple[list[dict], dict[str, list[dict]]]:
 						counts[f"{prefix}_{metric}"] += 1
 						grand_totals[f"total_{metric}"] += 1
 
+			hours_today = classification["hours_worked"]
+			if holiday_name:
+				public_holiday_hours_total += hours_today
+			elif day_type == "Sunday":
+				sunday_hours_total += hours_today
+			else:
+				month_key = current.strftime("%Y-%m")
+				regular_hours_by_month[month_key] = regular_hours_by_month.get(month_key, 0.0) + hours_today
+
 			detail_rows.append(
 				{
 					"date": current,
@@ -272,12 +377,25 @@ def compute(filters: dict) -> tuple[list[dict], dict[str, list[dict]]]:
 
 			current = add_days(current, 1)
 
+		normal_hours_total = 0.0
+		overtime_hours_total = 0.0
+		for month_hours in regular_hours_by_month.values():
+			normal_hours_total += min(month_hours, normal_hours_threshold)
+			overtime_hours_total += max(0.0, month_hours - normal_hours_threshold)
+
 		summary_rows.append(
 			{
 				"employee": employee,
 				"employee_name": meta.get("employee_name"),
 				"branch": meta.get("branch"),
 				"company": meta.get("company"),
+				"total_hours": round(
+					normal_hours_total + overtime_hours_total + sunday_hours_total + public_holiday_hours_total, 2
+				),
+				"normal_hours": round(normal_hours_total, 2),
+				"overtime_hours": round(overtime_hours_total, 2),
+				"sunday_hours": round(sunday_hours_total, 2),
+				"public_holiday_hours": round(public_holiday_hours_total, 2),
 				**totals,
 				**counts,
 				**grand_totals,
@@ -417,10 +535,34 @@ def _resolve_employees(filters: dict) -> list[str]:
 		query_filters["payroll_cost_center"] = filters["payroll_cost_center"]
 
 	branches = responsible_branches_for_user()
-	if filters.get("branch"):
-		if branches and filters["branch"] not in branches:
-			return []
-		query_filters["branch"] = filters["branch"]
+	selected_branches = filters.get("branch")
+	if isinstance(selected_branches, str):
+		if selected_branches:
+			try:
+				selected_branches = frappe.parse_json(selected_branches)
+			except Exception:
+				# Not JSON - a bare branch name, exactly what this filter's
+				# old single-value Link field always sent (a saved/scheduled
+				# report filter from before this became a multi-select).
+				# Treat it as a one-item selection rather than throwing.
+				selected_branches = [selected_branches]
+		else:
+			selected_branches = []
+	elif not selected_branches:
+		selected_branches = []
+	elif not isinstance(selected_branches, list):
+		selected_branches = [selected_branches]
+
+	if selected_branches:
+		if branches:
+			# A branch-restricted user can select from several branches at
+			# once now, but never one outside their own Branch Limits -
+			# same security property the single-branch version had, just
+			# intersected against a list instead of one value.
+			selected_branches = [branch for branch in selected_branches if branch in branches]
+			if not selected_branches:
+				return []
+		query_filters["branch"] = ["in", selected_branches]
 	elif branches:
 		query_filters["branch"] = ["in", branches]
 

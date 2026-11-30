@@ -8,14 +8,20 @@ on up to three independently-toggleable cadences, each with its own,
 independently-chosen Range (Daily Range/Weekly Range/Monthly Range - how
 often a digest sends and what period it covers are two separate choices;
 a Daily send can cover the previous calendar month just as easily as
-yesterday). Each cadence's own scheduled entry point below (see hooks.py's
-scheduler_events - registered under the standard "daily"/"weekly"/
-"monthly" keys, not a custom cron) finds every enabled Watch Group with
-that cadence switched on, computes a summary scoped to just that group's
-own Employees over that cadence's own Range, and emails every recipient a
-short HTML summary with the full per-employee Excel workbook
-(attendance_dashboard._build_workbook - the identical file "Export to
-Excel" produces) attached.
+yesterday). Each cadence's own scheduled entry point below finds every enabled Watch
+Group with that cadence switched on, computes a summary scoped to just
+that group's own Employees over that cadence's own Range, and emails
+every recipient a short HTML summary with the full per-employee Excel
+workbook (attendance_dashboard._build_workbook - the identical file
+"Export to Excel" produces) attached.
+
+Daily and Monthly are registered under hooks.py's standard "daily"/
+"monthly" scheduler_events keys. Weekly instead runs off a custom "cron"
+entry (0 0 * * 1 - midnight Monday night) via
+enqueue_weekly_watch_group_digests below, rather than Frappe's own
+"weekly" bucket - that fires Sunday, a day before this site's own weekly
+clocking data finishes uploading, so a digest sent then was always a day
+stale.
 
 The summary itself is NOT computed via attendance_compliance_summary.compute()
 - that report uses one global Start Time/End Time/Threshold for every
@@ -91,6 +97,24 @@ def send_daily_watch_group_digests() -> None:
 
 def send_weekly_watch_group_digests() -> None:
 	_send_watch_group_digests("Weekly")
+
+
+def enqueue_weekly_watch_group_digests() -> None:
+	"""Cron-triggered (hooks.py's scheduler_events "cron" key, 0 0 * * 1)
+	rather than send_weekly_watch_group_digests itself - Frappe's cron
+	scheduler always runs a job on the "default" queue (there's no
+	"cron_long" bucket the way there's a "daily_long" one; a job only runs
+	on "long" when its own frequency string literally contains "Long" -
+	see ScheduledJobType.get_queue_name()), so this self-enqueues onto
+	"long" the same way enqueue_daily_sync does, since building one Excel
+	workbook per Employee for every enabled weekly group can take a
+	while."""
+	frappe.enqueue(
+		"is_attendance.controllers.watch_group_digest.send_weekly_watch_group_digests",
+		queue="long",
+		job_name="is_attendance_send_weekly_watch_group_digests",
+		timeout=30 * 60,
+	)
 
 
 def send_monthly_watch_group_digests() -> None:
