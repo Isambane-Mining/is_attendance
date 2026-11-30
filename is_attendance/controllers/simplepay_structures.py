@@ -23,7 +23,7 @@ ASSIGNMENT = "Salary Structure Assignment"
 JOB_NAME = "simplepay-salary-structure-import"
 LOCK_KEY = "simplepay-salary-structure-import"
 
-TABLE_FOR_TYPE = {"Earning": "earnings", "Deduction": "deductions", "Company Contribution": "employer_contributions"}
+TABLE_FOR_TYPE = {"Earning": "earnings", "Deduction": "deductions", "Employer Contribution": "employer_contributions"}
 
 # SimplePay system calculations -> the output lines they put on a payslip.
 # Calculations not listed here (week_hours, rfi, ...) configure SimplePay and carry no pay line.

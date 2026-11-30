@@ -39,7 +39,7 @@
    "in_standard_filter": 1,
    "label": "Salary Component",
    "options": "Salary Component",
-   "description": "Must match the line type: income/allowance/benefit = Earning (benefit also Do Not Include in Total), deduction = Deduction, employer_contribution = Company Contribution."
+   "description": "Must match the line type: income/allowance/benefit = Earning (benefit also Do Not Include in Total), deduction = Deduction, employer_contribution = Employer Contribution."
   },
   {
    "fieldname": "simplepay_calculation",
@@ -141,7 +141,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-11-17 17:00:00.000000",
+ "modified": "2026-12-01 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Isambane Attendance",
  "name": "SimplePay Remuneration Map",
