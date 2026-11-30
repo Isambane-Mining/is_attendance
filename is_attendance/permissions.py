@@ -104,3 +104,60 @@ def clocking_adjustment_permission_query_conditions(user: str | None = None) -> 
 
 def clocking_adjustment_has_permission(doc, user: str | None = None, ptype: str | None = None) -> bool:
     return _has_permission(doc, user, ptype)
+
+
+# ---------------------------------------------------------------------------
+# Payroll records (HRMS Salary Slip / Salary Structure Assignment)
+#
+# HRMS grants the Employee role read on these and relies on per-user Employee
+# User Permissions to narrow it; a user without one sees every record, and an
+# Employee User Permission would also restrict every other Employee-linked
+# doctype. Instead this is a fail-closed, payroll-only rule:
+#   - HR Manager (and Administrator): every record, per their role permissions.
+#   - Everyone else: only submitted records of an Employee linked to their user,
+#     read/print only. A user with no linked Employee sees nothing.
+# These hooks can only narrow what role permissions allow; they never grant.
+# ---------------------------------------------------------------------------
+
+PAYROLL_FULL_ACCESS_ROLES = {"HR Manager"}
+PAYROLL_OWN_RECORD_DOCTYPES = ("Salary Slip", "Salary Structure Assignment")
+PAYROLL_OWN_RECORD_PTYPES = {"read", "print"}
+
+
+def _payroll_full_access(user: str) -> bool:
+    return user == "Administrator" or bool(PAYROLL_FULL_ACCESS_ROLES & set(frappe.get_roles(user)))
+
+
+def _payroll_permission_query(doctype: str, user: str | None) -> str:
+    user = user or frappe.session.user
+    if _payroll_full_access(user):
+        return ""
+    return (
+        f"(`tab{doctype}`.`docstatus` = 1 AND `tab{doctype}`.`employee` IN "
+        f"(SELECT name FROM `tabEmployee` WHERE user_id = {frappe.db.escape(user)}))"
+    )
+
+
+def _payroll_has_permission(doc, user: str | None = None, ptype: str | None = None) -> bool:
+    user = user or frappe.session.user
+    if _payroll_full_access(user):
+        return True
+    if (ptype or "read") not in PAYROLL_OWN_RECORD_PTYPES or doc.docstatus != 1 or not doc.get("employee"):
+        return False
+    return frappe.db.get_value("Employee", doc.employee, "user_id") == user
+
+
+def salary_slip_permission_query_conditions(user: str | None = None) -> str:
+    return _payroll_permission_query("Salary Slip", user)
+
+
+def salary_slip_has_permission(doc, user: str | None = None, ptype: str | None = None) -> bool:
+    return _payroll_has_permission(doc, user, ptype)
+
+
+def salary_structure_assignment_permission_query_conditions(user: str | None = None) -> str:
+    return _payroll_permission_query("Salary Structure Assignment", user)
+
+
+def salary_structure_assignment_has_permission(doc, user: str | None = None, ptype: str | None = None) -> bool:
+    return _payroll_has_permission(doc, user, ptype)

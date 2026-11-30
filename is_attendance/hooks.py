@@ -21,6 +21,9 @@ fixtures = [
 		"Employee Checkin-isa_clocking_machine",
 		"Employee Checkin-isa_import_doctype",
 		"Employee Checkin-isa_import_reference",
+		"Salary Structure-simplepay_employee",
+		"Salary Structure-simplepay_setup_hash",
+		"Salary Slip-simplepay_payslip_id",
 	]]]},
 	{"dt": "Custom DocPerm", "filters": [["parent", "=", "Employee Checkin"], ["role", "in", [
 		"Production Area Manager",
@@ -53,9 +56,6 @@ scheduler_events = {
 	"daily_long": [
 		"is_attendance.controllers.simplepay_balances.sync_daily",
 	],
-	"weekly": [
-		"is_attendance.controllers.watch_group_digest.send_weekly_watch_group_digests",
-	],
 	"monthly": [
 		"is_attendance.controllers.watch_group_digest.send_monthly_watch_group_digests",
 	],
@@ -63,15 +63,22 @@ scheduler_events = {
 		"*/15 * * * *": [
 			"is_attendance.controllers.clocking_import.recover_stalled_imports",
 		],
+		"0 0 * * 1": [
+			"is_attendance.controllers.watch_group_digest.enqueue_weekly_watch_group_digests",
+		],
 	},
 }
 permission_query_conditions = {
 	"Employee Checkin": "is_attendance.permissions.employee_checkin_permission_query_conditions",
 	"Clocking Adjustment": "is_attendance.permissions.clocking_adjustment_permission_query_conditions",
+	"Salary Slip": "is_attendance.permissions.salary_slip_permission_query_conditions",
+	"Salary Structure Assignment": "is_attendance.permissions.salary_structure_assignment_permission_query_conditions",
 }
 has_permission = {
 	"Employee Checkin": "is_attendance.permissions.employee_checkin_has_permission",
 	"Clocking Adjustment": "is_attendance.permissions.clocking_adjustment_has_permission",
+	"Salary Slip": "is_attendance.permissions.salary_slip_has_permission",
+	"Salary Structure Assignment": "is_attendance.permissions.salary_structure_assignment_has_permission",
 }
 doctype_js = {
 	"SimplePay Settings": "public/js/simplepay_settings.js",
