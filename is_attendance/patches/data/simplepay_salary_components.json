@@ -65,10 +65,10 @@
   {"name": "Other Deduction", "type": "Deduction", "line": "deduction", "abbr": "OTHERDED", "sars_code": null, "code_source": null},
   {"name": "PPE", "type": "Deduction", "line": "deduction", "abbr": "PPE", "sars_code": null, "code_source": null},
   {"name": "S/Fine", "type": "Deduction", "line": "deduction", "abbr": "SFINE", "sars_code": null, "code_source": null},
-  {"name": "UIF - Employer", "type": "Company Contribution", "line": "employer_contribution", "abbr": "UIF_ER", "sars_code": "4141", "code_source": "standard", "treatment": "UIF", "replaces": ["UIF Employer Contribution"]},
-  {"name": "SDL - Employer", "type": "Company Contribution", "line": "employer_contribution", "abbr": "SDL", "sars_code": "4142", "code_source": "simplepay", "treatment": "SDL", "replaces": ["SDL Contribution"]},
-  {"name": "Provident Fund - Employer", "type": "Company Contribution", "line": "employer_contribution", "abbr": "PF_ER", "sars_code": "4473", "code_source": "simplepay", "treatment": "Retirement Fund", "replaces": ["Employer Provident Fund"]},
-  {"name": "Med/ Pla Contribution", "type": "Company Contribution", "line": "employer_contribution", "abbr": "MEDPLA_ER", "sars_code": null, "code_source": null, "replaces": ["Employer Health4Me Contribution"]},
-  {"name": "M/Plan Contribution", "type": "Company Contribution", "line": "employer_contribution", "abbr": "MPLAN_ER", "sars_code": null, "code_source": null}
+  {"name": "UIF - Employer", "type": "Employer Contribution", "line": "employer_contribution", "abbr": "UIF_ER", "sars_code": "4141", "code_source": "standard", "treatment": "UIF", "replaces": ["UIF Employer Contribution"]},
+  {"name": "SDL - Employer", "type": "Employer Contribution", "line": "employer_contribution", "abbr": "SDL", "sars_code": "4142", "code_source": "simplepay", "treatment": "SDL", "replaces": ["SDL Contribution"]},
+  {"name": "Provident Fund - Employer", "type": "Employer Contribution", "line": "employer_contribution", "abbr": "PF_ER", "sars_code": "4473", "code_source": "simplepay", "treatment": "Retirement Fund", "replaces": ["Employer Provident Fund"]},
+  {"name": "Med/ Pla Contribution", "type": "Employer Contribution", "line": "employer_contribution", "abbr": "MEDPLA_ER", "sars_code": null, "code_source": null, "replaces": ["Employer Health4Me Contribution"]},
+  {"name": "M/Plan Contribution", "type": "Employer Contribution", "line": "employer_contribution", "abbr": "MPLAN_ER", "sars_code": null, "code_source": null}
  ]
 }

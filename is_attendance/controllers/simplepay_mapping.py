@@ -59,7 +59,7 @@ MAPPABLE_LINE_TYPES = {
     "allowance": "Earning",
     "benefit": "Earning",
     "deduction": "Deduction",
-    "employer_contribution": "Company Contribution",
+    "employer_contribution": "Employer Contribution",
 }
 # Payslip group keys that are SimplePay totals, never mapped.
 TOTAL_CODES = {"total", "nett_pay"}

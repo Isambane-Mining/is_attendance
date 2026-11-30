@@ -30,7 +30,7 @@ JOB_NAME = "simplepay-salary-slip-import"
 LOCK_KEY = "simplepay-salary-slip-import"
 TOLERANCE = 0.01
 
-TABLE_FOR_TYPE = {"Earning": "earnings", "Deduction": "deductions", "Company Contribution": "employer_contributions"}
+TABLE_FOR_TYPE = {"Earning": "earnings", "Deduction": "deductions", "Employer Contribution": "employer_contributions"}
 
 
 class SlipError(Exception):
