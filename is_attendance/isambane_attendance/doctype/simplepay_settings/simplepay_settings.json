@@ -11,6 +11,7 @@
   "api_key",
   "timeout_seconds",
   "read_only_mode",
+  "import_payroll_daily",
   "company_defaults",
   "companies",
   "remuneration_mappings",
@@ -60,6 +61,13 @@
    "fieldname": "read_only_mode",
    "fieldtype": "Check",
    "label": "Read-Only Mode"
+  },
+  {
+   "default": "0",
+   "description": "When ticked, the daily_long job imports Salary Structures and then finalised Salary Slips from SimplePay (read-only; only new or changed records). Run the first import manually before ticking this.",
+   "fieldname": "import_payroll_daily",
+   "fieldtype": "Check",
+   "label": "Import Payroll Daily"
   },
   {
    "fieldname": "companies",
@@ -158,7 +166,7 @@
  "issingle": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-30 16:27:15.659896",
+ "modified": "2026-11-30 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Isambane Attendance",
  "name": "SimplePay Settings",

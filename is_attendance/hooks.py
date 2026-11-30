@@ -55,6 +55,8 @@ scheduler_events = {
 	],
 	"daily_long": [
 		"is_attendance.controllers.simplepay_balances.sync_daily",
+		# Salary Structures then Salary Slips; no-op unless "Import Payroll Daily" is ticked.
+		"is_attendance.controllers.simplepay_payroll.sync_payroll_daily",
 	],
 	"monthly": [
 		"is_attendance.controllers.watch_group_digest.send_monthly_watch_group_digests",
