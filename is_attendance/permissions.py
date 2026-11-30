@@ -107,7 +107,7 @@ def clocking_adjustment_has_permission(doc, user: str | None = None, ptype: str 
 
 
 # ---------------------------------------------------------------------------
-# Payroll records (HRMS Salary Slip / Salary Structure Assignment)
+# Payroll records (HRMS Salary Slip / Salary Structure Assignment / Salary Structure)
 #
 # HRMS grants the Employee role read on these and relies on per-user Employee
 # User Permissions to narrow it; a user without one sees every record, and an
@@ -120,8 +120,15 @@ def clocking_adjustment_has_permission(doc, user: str | None = None, ptype: str 
 # ---------------------------------------------------------------------------
 
 PAYROLL_FULL_ACCESS_ROLES = {"HR Manager"}
-PAYROLL_OWN_RECORD_DOCTYPES = ("Salary Slip", "Salary Structure Assignment")
 PAYROLL_OWN_RECORD_PTYPES = {"read", "print"}
+
+# Picking a record in a Link field is "select", not "read": link searches return only the
+# record name, so they are left to role permissions and never narrowed here.
+LINK_SEARCH_METHODS = {"frappe.desk.search.search_link", "frappe.desk.search.search_widget"}
+
+
+def _in_link_search() -> bool:
+    return (getattr(frappe.local, "form_dict", None) or {}).get("cmd") in LINK_SEARCH_METHODS
 
 
 def _payroll_full_access(user: str) -> bool:
@@ -130,7 +137,7 @@ def _payroll_full_access(user: str) -> bool:
 
 def _payroll_permission_query(doctype: str, user: str | None) -> str:
     user = user or frappe.session.user
-    if _payroll_full_access(user):
+    if _payroll_full_access(user) or _in_link_search():
         return ""
     return (
         f"(`tab{doctype}`.`docstatus` = 1 AND `tab{doctype}`.`employee` IN "
@@ -140,7 +147,7 @@ def _payroll_permission_query(doctype: str, user: str | None) -> str:
 
 def _payroll_has_permission(doc, user: str | None = None, ptype: str | None = None) -> bool:
     user = user or frappe.session.user
-    if _payroll_full_access(user):
+    if _payroll_full_access(user) or ptype == "select":
         return True
     if (ptype or "read") not in PAYROLL_OWN_RECORD_PTYPES or doc.docstatus != 1 or not doc.get("employee"):
         return False
@@ -161,3 +168,29 @@ def salary_structure_assignment_permission_query_conditions(user: str | None = N
 
 def salary_structure_assignment_has_permission(doc, user: str | None = None, ptype: str | None = None) -> bool:
     return _payroll_has_permission(doc, user, ptype)
+
+
+# Salary Structure has no employee field: a non-HR-Manager user may only see a structure
+# that one of their own submitted Salary Structure Assignments points to (read/print only).
+def _own_structures_sql(user: str) -> str:
+    return (
+        "SELECT ssa.salary_structure FROM `tabSalary Structure Assignment` ssa "
+        "JOIN `tabEmployee` emp ON emp.name = ssa.employee "
+        f"WHERE ssa.docstatus = 1 AND emp.user_id = {frappe.db.escape(user)}"
+    )
+
+
+def salary_structure_permission_query_conditions(user: str | None = None) -> str:
+    user = user or frappe.session.user
+    if _payroll_full_access(user) or _in_link_search():
+        return ""
+    return f"(`tabSalary Structure`.`docstatus` = 1 AND `tabSalary Structure`.`name` IN ({_own_structures_sql(user)}))"
+
+
+def salary_structure_has_permission(doc, user: str | None = None, ptype: str | None = None) -> bool:
+    user = user or frappe.session.user
+    if _payroll_full_access(user) or ptype == "select":
+        return True
+    if (ptype or "read") not in PAYROLL_OWN_RECORD_PTYPES or doc.docstatus != 1:
+        return False
+    return bool(frappe.db.sql(f"{_own_structures_sql(user)} AND ssa.salary_structure = %s LIMIT 1", doc.name))
