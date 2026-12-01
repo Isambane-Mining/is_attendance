@@ -43,9 +43,11 @@ class TestOverrideSettings(IntegrationTestCase):
 	def tearDown(self):
 		frappe.set_user("Administrator")
 
-	def _settings(self, enabled, role=None):
-		frappe.db.set_single_value(SETTINGS, {"allow_leave_after_salary_processing": enabled,
-		                                      "salary_processing_override_role": role})
+	def _settings(self, enabled, roles=()):
+		settings = frappe.get_single(SETTINGS)
+		settings.allow_leave_after_salary_processing = enabled
+		settings.set("salary_processing_override_roles", [{"role": r} for r in roles])
+		settings.save()
 
 	def _leave(self, leave_type=LWP, from_date="2026-01-10", to_date="2026-01-12"):
 		return frappe.get_doc({"doctype": "Leave Application", "employee": self.employee, "leave_type": leave_type,
@@ -65,14 +67,14 @@ class TestOverrideSettings(IntegrationTestCase):
 		self.assertTrue(doc.flags.salary_processing_overridden)
 		self.assertTrue(any("Salary has already been processed" in str(m) for m in frappe.local.message_log))
 
-	def test_enabled_with_role_refuses_user_without_role(self):
-		self._settings(1, "HR Manager")
+	def test_enabled_with_roles_refuses_user_without_any(self):
+		self._settings(1, ["HR Manager", "System Manager"])
 		frappe.set_user(UNAUTHORISED)
 		with self.assertRaises(frappe.ValidationError):
 			self._leave().validate_salary_processed_days()
 
-	def test_enabled_with_role_allows_user_with_role(self):
-		self._settings(1, "HR Manager")
+	def test_enabled_with_roles_allows_user_with_one(self):
+		self._settings(1, ["System Manager", "HR Manager"])
 		frappe.set_user(AUTHORISED)
 		doc = self._leave()
 		doc.validate_salary_processed_days()
@@ -91,12 +93,11 @@ class TestOverrideSettings(IntegrationTestCase):
 		doc.validate_salary_processed_days()
 		self.assertFalse(doc.flags.salary_processing_overridden)
 
-	def test_disabling_clears_role(self):
-		settings = frappe.get_single(SETTINGS)
-		settings.allow_leave_after_salary_processing = 0
-		settings.salary_processing_override_role = "HR Manager"
-		settings.save()
-		self.assertFalse(frappe.db.get_single_value(SETTINGS, "salary_processing_override_role"))
+	def test_disabling_clears_roles_and_duplicates_are_dropped(self):
+		self._settings(1, ["HR Manager", "HR Manager"])
+		self.assertEqual([r.role for r in frappe.get_single(SETTINGS).salary_processing_override_roles], ["HR Manager"])
+		self._settings(0, ["HR Manager"])
+		self.assertEqual(frappe.get_single(SETTINGS).salary_processing_override_roles, [])
 
 	def test_processed_dates_for_simplepay_push(self):
 		dates = ["2026-01-30", "2026-01-31", "2026-02-01", "2026-02-02"]

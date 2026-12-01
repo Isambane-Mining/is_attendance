@@ -9,7 +9,7 @@
   "leave_application_overrides_section",
   "allow_leave_after_salary_processing",
   "column_break_lao",
-  "salary_processing_override_role"
+  "salary_processing_override_roles"
  ],
  "fields": [
   {
@@ -30,18 +30,18 @@
   },
   {
    "depends_on": "eval:doc.allow_leave_after_salary_processing",
-   "description": "Only users with this role may use the override. Leave blank to allow any user permitted to submit Leave Applications.",
-   "fieldname": "salary_processing_override_role",
-   "fieldtype": "Link",
-   "label": "Role Allowed to Override Salary Processing Validation",
-   "options": "Role"
+   "description": "Only users with one of these roles may use the override. Leave empty to allow any user permitted to submit Leave Applications.",
+   "fieldname": "salary_processing_override_roles",
+   "fieldtype": "Table",
+   "label": "Roles Allowed to Override Salary Processing Validation",
+   "options": "Has Role"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-01 10:00:00.000000",
+ "modified": "2026-12-01 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Isambane Attendance",
  "name": "Override Settings",

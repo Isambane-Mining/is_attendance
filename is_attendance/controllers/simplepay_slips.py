@@ -241,7 +241,7 @@ def import_slips(employees=None):
 	             fields=["name", "employee_name", "company", "department", "designation", "branch"])}
 	existing = set(frappe.get_all(SLIP, filters={ID_FIELD: ["is", "set"]}, pluck=ID_FIELD))
 	result = {"imported": 0, "already_imported": 0, "drafts_skipped": 0, "failed": []}
-	with frappe.cache().lock(LOCK_KEY, timeout=7200, blocking_timeout=1):
+	with frappe.cache().lock(LOCK_KEY, timeout=4 * 60 * 60, blocking_timeout=1):
 		leave_types = {(_str(r.get("simplepay_client_id")), _str(r.simplepay_type_id)): r.leave_type
 		               for r in settings.leave_types or [] if r.enabled and r.leave_type}
 		context = {"mapping": mapping, "employees": employees, "components": _components(),
@@ -287,5 +287,5 @@ def queue_slip_import():
 	if not frappe.get_single(SETTINGS).enabled:
 		frappe.throw(_("Enable SimplePay first"))
 	frappe.enqueue("is_attendance.controllers.simplepay_slips.import_slips", queue="long",
-	               timeout=7200, enqueue_after_commit=True, job_name=JOB_NAME)
+	               timeout=4 * 60 * 60, enqueue_after_commit=True, job_name=JOB_NAME)
 	return {"queued": True}
