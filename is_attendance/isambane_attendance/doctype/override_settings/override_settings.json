@@ -1,0 +1,75 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-01 10:00:00.000000",
+ "description": "Controlled exceptions to standard Frappe/HRMS validations. Each section groups the overrides for one DocType; every override is off by default.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "leave_application_overrides_section",
+  "allow_leave_after_salary_processing",
+  "column_break_lao",
+  "salary_processing_override_role"
+ ],
+ "fields": [
+  {
+   "description": "HRMS refuses a Leave Without Pay application whose dates fall in a period with a submitted Salary Slip. Enable this to capture historic leave for periods already processed in SimplePay. Existing Salary Slips are never changed, and dates already processed are not sent to SimplePay.",
+   "fieldname": "leave_application_overrides_section",
+   "fieldtype": "Section Break",
+   "label": "Leave Application Overrides"
+  },
+  {
+   "default": "0",
+   "fieldname": "allow_leave_after_salary_processing",
+   "fieldtype": "Check",
+   "label": "Allow Leave After Salary Processing"
+  },
+  {
+   "fieldname": "column_break_lao",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.allow_leave_after_salary_processing",
+   "description": "Only users with this role may use the override. Leave blank to allow any user permitted to submit Leave Applications.",
+   "fieldname": "salary_processing_override_role",
+   "fieldtype": "Link",
+   "label": "Role Allowed to Override Salary Processing Validation",
+   "options": "Role"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-01 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Isambane Attendance",
+ "name": "Override Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "HR Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

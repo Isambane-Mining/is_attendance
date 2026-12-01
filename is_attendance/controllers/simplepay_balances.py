@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 
 import frappe
 from frappe import _
-from frappe.utils import getdate, now_datetime, flt
+from frappe.utils import add_days, date_diff, getdate, now_datetime, flt
 from rq.timeouts import JobTimeoutException
 
 from is_attendance.controllers import simplepay, simplepay_mapping
@@ -241,6 +241,12 @@ def before_submit(doc, method=None):
             or doc.status != "Approved"):
         return
     if frappe.db.get_value("Leave Type", doc.leave_type, "is_lwp"):
+        return
+    # Leave wholly inside processed payroll periods is historic: SimplePay's balance already
+    # reflects it, so checking it again would double-count.
+    from is_attendance.overrides.leave_application import processed_dates
+    leave_dates = [add_days(doc.from_date, i) for i in range(date_diff(doc.to_date, doc.from_date) + 1)]
+    if leave_dates and len(processed_dates(doc.employee, leave_dates)) == len(leave_dates):
         return
     if _application_mapping(doc.employee, doc.company) is None:
         return

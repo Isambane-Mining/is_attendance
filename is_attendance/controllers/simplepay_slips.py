@@ -18,7 +18,7 @@ from frappe import _
 from frappe.utils import add_days, add_months, date_diff, flt, get_first_day, get_last_day, getdate, money_in_words
 
 from is_attendance.controllers import simplepay
-from is_attendance.controllers.simplepay_balances import _configured_pairs
+from is_attendance.controllers.simplepay_balances import _balanced_payload, _configured_pairs
 from is_attendance.controllers.simplepay_mapping import (
 	MAPPABLE_LINE_TYPES, TOTAL_CODES, _nonzero, _str, account_code, payslip_lines,
 )
@@ -151,7 +151,26 @@ def _write_submitted(doc):
 		doc.get(ID_FIELD)))
 
 
-def _import_payslip(slip, employee, client_id, context):
+def leave_details(balances, client_id, leave_types):
+	"""SimplePay leave balances (as at the slip's period end) -> Salary Slip Leave rows.
+
+	Only leave types mapped in SimplePay Settings are included; the balance is SimplePay's
+	closing balance, the figure SimplePay prints on its payslip. When SimplePay reports zero for
+	every type it has no leave record for the date (e.g. before take-on), so no rows are added
+	rather than zeros that would look like real balances."""
+	rows = []
+	for type_id, item in balances.items():
+		leave_type = leave_types.get((client_id, _str(type_id)))
+		if not leave_type or item.get("value") is None:
+			continue
+		rows.append({"leave_type": leave_type, "available_leaves": flt(item["value"]),
+		             "total_allocated_leaves": 0, "expired_leaves": 0, "used_leaves": 0, "pending_leaves": 0})
+	if not any(r["available_leaves"] for r in rows):
+		return []
+	return sorted(rows, key=lambda r: r["leave_type"])
+
+
+def _import_payslip(slip, employee, client_id, context, sp_id=None):
 	detail = simplepay._request("GET", f"payslips/{int(slip['id'])}")
 	rows, gross, deductions, net = build_slip_rows(detail, client_id, context["mapping"],
 	                                               context["catalogues"][client_id], context["components"])
@@ -166,6 +185,11 @@ def _import_payslip(slip, employee, client_id, context):
 		raise SlipError("Employee has no Salary Structure Assignment (import structures first)")
 	currency = frappe.get_cached_value("Company", emp.company, "default_currency")
 	days = date_diff(end, start) + 1
+	leave_rows = []
+	if sp_id and context.get("leave_types"):
+		balances = _balanced_payload(simplepay._request(
+			"GET", f"employees/{int(sp_id)}/leave_balances", params={"date": end.isoformat()}))
+		leave_rows = leave_details(balances, client_id, context["leave_types"])
 	doc = frappe.get_doc({
 		"doctype": SLIP,
 		ID_FIELD: _str(slip["id"]),
@@ -191,6 +215,7 @@ def _import_payslip(slip, employee, client_id, context):
 		"rounded_total": net, "base_rounded_total": net,
 		"total_in_words": money_in_words(net, currency),
 		"base_total_in_words": money_in_words(net, currency),
+		"leave_details": leave_rows,
 		**rows,
 	})
 	_write_submitted(doc)
@@ -217,8 +242,10 @@ def import_slips(employees=None):
 	existing = set(frappe.get_all(SLIP, filters={ID_FIELD: ["is", "set"]}, pluck=ID_FIELD))
 	result = {"imported": 0, "already_imported": 0, "drafts_skipped": 0, "failed": []}
 	with frappe.cache().lock(LOCK_KEY, timeout=7200, blocking_timeout=1):
+		leave_types = {(_str(r.get("simplepay_client_id")), _str(r.simplepay_type_id)): r.leave_type
+		               for r in settings.leave_types or [] if r.enabled and r.leave_type}
 		context = {"mapping": mapping, "employees": employees, "components": _components(),
-		           "catalogues": _catalogues({p[3] for p in pairs})}
+		           "catalogues": _catalogues({p[3] for p in pairs}), "leave_types": leave_types}
 		for _directory, employee, sp_id, client_id in pairs:
 			try:
 				listing = simplepay._request("GET", f"employees/{int(sp_id)}/payslips")
@@ -237,7 +264,7 @@ def import_slips(employees=None):
 					result["already_imported"] += 1
 					continue
 				try:
-					_import_payslip(slip, employee, client_id, context)
+					_import_payslip(slip, employee, client_id, context, sp_id)
 					frappe.db.commit()
 					existing.add(_str(slip["id"]))
 					result["imported"] += 1
