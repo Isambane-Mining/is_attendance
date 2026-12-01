@@ -175,6 +175,15 @@ def on_submit(doc, method=None):
 
     mapped = _mapping(doc.employee, doc.company, doc.leave_type)
     dates = _days(doc, mapped['type_id'], settings)
+    # Dates inside a submitted Salary Slip were already processed in SimplePay (historic leave,
+    # e.g. captured via Override Settings): never push those again.
+    from is_attendance.overrides.leave_application import processed_dates
+    done = processed_dates(doc.employee, [d['date'] for d in dates])
+    if done:
+        dates = [d for d in dates if getdate(d['date']) not in done]
+        doc.add_comment('Info', 'Not sent to SimplePay for {0} date(s) already in a processed payroll period.'.format(len(done)))
+        if not dates:
+            return
     frappe.get_doc({
         'doctype': SYNC, 'leave_application': doc.name, 'employee': doc.employee,
         'company': doc.company, 'simplepay_employee_id': mapped['employee_id'],

@@ -127,7 +127,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Settings",
-   "link_count": 6,
+   "link_count": 7,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -138,6 +138,16 @@
    "label": "IS Attendance Settings",
    "link_count": 0,
    "link_to": "IS Attendance Settings",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Override Settings",
+   "link_count": 0,
+   "link_to": "Override Settings",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -281,7 +291,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-12 10:54:01.559782",
+ "modified": "2026-12-01 11:42:21.736383",
  "modified_by": "Administrator",
  "module": "Isambane Attendance",
  "name": "IS Attendance",

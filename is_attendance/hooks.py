@@ -70,6 +70,10 @@ scheduler_events = {
 		],
 	},
 }
+# Leave Application: configurable salary-processing override (Override Settings).
+extend_doctype_class = {
+	"Leave Application": ["is_attendance.overrides.leave_application.SalaryProcessingOverrideMixin"],
+}
 # Payroll reports: employee-scoped for everyone but HR Manager (is_attendance.report_security).
 override_whitelisted_methods = {
 	"frappe.desk.query_report.run": "is_attendance.report_security.run",
