@@ -125,7 +125,9 @@ def build_rows(calculations, client_id, by_line, by_item, components):
 			employee_line, employer_line, benefit_line = (component_for_line(c) for c in PROVIDENT_LINES)
 			if _str(inputs.get("fixed_or_percentage")) == "percentage":
 				if not basic_component:
-					raise SetupError("Percentage provident fund but no Basic Salary in the setup")
+					# No basic to take a percentage of: SimplePay itself calculates nothing.
+					notes.append("Provident fund: percentage of Basic Salary, but no Basic Salary in setup, not in structure")
+					continue
 				abbr = components[basic_component].salary_component_abbr
 				employee = f"{abbr} * {flt(inputs.get('percentage_employee')) / 100:g}"
 				employer = f"{abbr} * {flt(inputs.get('percentage_employer')) / 100:g}"
@@ -181,8 +183,10 @@ def _import_employee(directory_name, employee, sp_id, client_id, context):
 	if not isinstance(calculations, list):
 		raise SetupError("Unexpected SimplePay calculations response")
 	rows, base, notes = build_rows(calculations, client_id, by_line, by_item, components)
-	if not rows["earnings"]:
-		raise SetupError("No earnings in the SimplePay setup; " + "; ".join(notes))
+	# Employer-only setups (e.g. a company-paid benefit with no pay) are valid: their payslips have
+	# no income but still carry the employer contribution.
+	if not any(rows.values()):
+		raise SetupError("Nothing to import from the SimplePay setup; " + "; ".join(notes))
 	digest = fingerprint(rows)
 
 	current = _current_assignment(employee)
@@ -194,7 +198,15 @@ def _import_employee(directory_name, employee, sp_id, client_id, context):
 		if current_digest == digest:
 			return "unchanged", current.salary_structure, notes
 
-	emp = frappe.db.get_value("Employee", employee, ["employee_name", "company", "date_of_joining"], as_dict=True)
+	emp = frappe.db.get_value("Employee", employee, ["employee_name", "company", "date_of_joining", "relieving_date"],
+	                          as_dict=True)
+	if current:
+		from_date = max(get_first_day(getdate()), add_days(current.from_date, 1))
+		# SimplePay zeroes a leaver's setup; that's not a pay change to version.
+		if emp.relieving_date and getdate(emp.relieving_date) < from_date:
+			return "unchanged", f"{current.salary_structure} (left {emp.relieving_date}; later setup changes ignored)", notes
+	else:
+		from_date = emp.date_of_joining or get_first_day(getdate())
 	number = frappe.db.get_value("SimplePay Employee", directory_name, "employee_number") or employee
 	structure = frappe.get_doc({
 		"doctype": STRUCTURE,
@@ -210,10 +222,6 @@ def _import_employee(directory_name, employee, sp_id, client_id, context):
 	structure.insert(ignore_permissions=True)
 	structure.submit()
 
-	if current:
-		from_date = max(get_first_day(getdate()), add_days(current.from_date, 1))
-	else:
-		from_date = emp.date_of_joining or get_first_day(getdate())
 	assignment = frappe.get_doc({
 		"doctype": ASSIGNMENT,
 		"employee": employee,
