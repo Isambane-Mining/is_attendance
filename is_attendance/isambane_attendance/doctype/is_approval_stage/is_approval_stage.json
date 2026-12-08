@@ -52,7 +52,7 @@
    "fieldname": "status",
    "fieldtype": "Select",
    "label": "Status",
-   "options": "Open\nApproved\nCompleted\nCancelled",
+   "options": "Open\nRejected\nApproved\nCompleted\nCancelled",
    "default": "Open",
    "read_only": 1,
    "in_list_view": 1,
@@ -179,7 +179,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-08 17:00:00.000000",
+ "modified": "2026-12-08 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Isambane Attendance",
  "name": "IS Approval Stage",

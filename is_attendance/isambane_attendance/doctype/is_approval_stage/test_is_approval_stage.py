@@ -112,6 +112,52 @@ class TestISApprovalStage(IntegrationTestCase):
 			self.assertIn(str(a.ROW_KINDS["Signature"]), column)
 		self.assertTrue(stage.document and stage.document_sha256)
 
+	def test_rerender_keeps_signatory_row_names(self):
+		"""The page addresses rows by name: a render finishing after it loaded must not rename them."""
+		stage = self._new_stage()
+		before = [(r.name, r.column_label) for r in stage.signatories]
+		frappe.set_user(USERS[0][0])
+		a.set_not_required(stage.name, stage.signatories[-1].name, 1)
+		frappe.set_user("Administrator")
+		a.render_stage(stage.name)
+		after = frappe.get_doc(a.STAGE, stage.name)
+		self.assertEqual([(r.name, r.column_label) for r in after.signatories], before)
+		self.assertEqual(after.signatories[-1].status, "Not Required")
+		frappe.set_user(USERS[0][0])
+		a.set_not_required(stage.name, before[0][0], 1)  # the row name the page had still works
+
+	def test_reject_stops_signing_until_restart(self):
+		stage = self._new_stage()
+		first, second = stage.signatories[0], stage.signatories[1]
+		frappe.set_user(USERS[0][0])
+		a.assign(stage.name, first.name, USERS[1][0])
+		a.assign(stage.name, second.name, USERS[2][0])
+		a.set_sign_order(stage.name, second.name, 1)  # parallel: both due now
+		frappe.set_user(USERS[1][0])
+		with self.assertRaises(frappe.ValidationError):
+			a.reject(stage.name, first.name, "  ")  # a reason is required
+		with patch.object(a.frappe, "sendmail") as sendmail:
+			summary = a.reject(stage.name, first.name, "Wrong start date")
+		self.assertEqual(summary["status"], "Rejected")
+		self.assertEqual(summary["rejected_by"][0]["reason"], "Wrong start date")
+		self.assertLessEqual(sendmail.call_count, 1)  # the document's creator, unless that's the rejecter
+		frappe.set_user(USERS[2][0])
+		self.assertFalse(any(r["can_approve"] for r in summary["signatories"]))
+		with self.assertRaises(frappe.ValidationError):
+			a.approve(stage.name, second.name)  # nobody signs a rejected document
+		frappe.set_user("Administrator")
+		with self.assertRaises(frappe.ValidationError):
+			a.before_source_submit(frappe.get_doc(SOURCE, stage.reference_name))
+		self.assertNotIn(stage.name, [s.name for s, _ in sum(a.pending_by_user().values(), [])])
+
+		frappe.set_user(USERS[0][0])
+		with patch.object(a, "_enqueue_render"):
+			a.restart(stage.name)
+		after = frappe.get_doc(a.STAGE, stage.name)
+		self.assertEqual(after.status, "Open")
+		self.assertEqual(after.signatories[0].status, "Pending")
+		self.assertFalse(after.signatories[0].rejection_reason)
+
 	def test_only_managers_assign_and_only_assignee_approves(self):
 		row = self.stage().signatories[-1]
 		frappe.set_user(USERS[1][0])
