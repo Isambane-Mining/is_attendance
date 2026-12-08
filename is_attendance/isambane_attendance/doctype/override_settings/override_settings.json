@@ -9,7 +9,9 @@
   "leave_application_overrides_section",
   "allow_leave_after_salary_processing",
   "column_break_lao",
-  "salary_processing_override_roles"
+  "salary_processing_override_roles",
+  "electronic_approvals_section",
+  "approval_tracking_start"
  ],
  "fields": [
   {
@@ -35,13 +37,24 @@
    "fieldtype": "Table",
    "label": "Roles Allowed to Override Salary Processing Validation",
    "options": "Has Role"
+  },
+  {
+   "fieldname": "electronic_approvals_section",
+   "fieldtype": "Section Break",
+   "label": "Electronic Approvals"
+  },
+  {
+   "fieldname": "approval_tracking_start",
+   "fieldtype": "Datetime",
+   "label": "Track Documents Created From",
+   "description": "Only Contracts of Employment, Status Change Forms, Termination Forms, Leave Applications and Job Requisitions created from this moment get an IS Approval Stage (and need their approvals before completion). Set automatically when this feature was installed; leave empty to track nothing."
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-01 12:00:00.000000",
+ "modified": "2026-12-08 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Isambane Attendance",
  "name": "Override Settings",

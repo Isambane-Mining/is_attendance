@@ -1,0 +1,112 @@
+{
+ "actions": [],
+ "creation": "2026-12-08 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "group_heading",
+  "column_label",
+  "sign_order",
+  "user",
+  "full_name",
+  "status",
+  "approved_on",
+  "sign_profile",
+  "name_prefilled",
+  "pdf_sha256"
+ ],
+ "fields": [
+  {
+   "fieldname": "group_heading",
+   "fieldtype": "Data",
+   "label": "Group",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "column_label",
+   "fieldtype": "Data",
+   "label": "Signatory",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "reqd": 1
+  },
+  {
+   "fieldname": "sign_order",
+   "fieldtype": "Int",
+   "label": "Sign Order",
+   "default": "1",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Signatories sign in this order; the same number signs in parallel."
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "Assigned User",
+   "options": "User",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "full_name",
+   "fieldtype": "Data",
+   "label": "Full Name",
+   "fetch_from": "user.full_name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Pending\nApproved\nNot Required",
+   "default": "Pending",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved On",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "sign_profile",
+   "fieldtype": "Link",
+   "label": "Frappe Sign Profile",
+   "options": "Frappe Sign Profile",
+   "read_only": 1
+  },
+  {
+   "fieldname": "name_prefilled",
+   "fieldtype": "Check",
+   "label": "Name Printed From Document",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "pdf_sha256",
+   "fieldtype": "Data",
+   "label": "PDF SHA-256 After Signing",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-08 15:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Isambane Attendance",
+ "name": "IS Approval Signatory",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 0,
+ "permissions": [],
+ "track_changes": 0
+}
