@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"id\": \"aTdc1WkQpZ\", \"type\": \"header\", \"data\": {\"text\": \"\\u003cspan class=\\\"h4\\\"\\u003eIS Attendance\\u003c/span\\u003e\", \"col\": 12}}, {\"id\": \"bR7fLmNq3H\", \"type\": \"card\", \"data\": {\"card_name\": \"Attendance Tracking\", \"col\": 4}}, {\"id\": \"cQ2mZpX9wL\", \"type\": \"card\", \"data\": {\"card_name\": \"Reports & Dashboard\", \"col\": 4}}, {\"id\": \"dR3nApY0xM\", \"type\": \"card\", \"data\": {\"card_name\": \"Import & Export\", \"col\": 4}}, {\"id\": \"fT8pLkNq2X\", \"type\": \"card\", \"data\": {\"card_name\": \"Payroll\", \"col\": 4}}, {\"id\": \"eS4oBqZ1yN\", \"type\": \"card\", \"data\": {\"card_name\": \"Settings\", \"col\": 4}}, {\"id\": \"7ooFnnhfrc\", \"type\": \"card\", \"data\": {\"card_name\": \"SimplePay Integration\", \"col\": 4}}]",
+ "content": "[{\"id\": \"aTdc1WkQpZ\", \"type\": \"header\", \"data\": {\"text\": \"\\u003cspan class=\\\"h4\\\"\\u003eIS Attendance\\u003c/span\\u003e\", \"col\": 12}}, {\"id\": \"bR7fLmNq3H\", \"type\": \"card\", \"data\": {\"card_name\": \"Attendance Tracking\", \"col\": 4}}, {\"id\": \"cQ2mZpX9wL\", \"type\": \"card\", \"data\": {\"card_name\": \"Reports & Dashboard\", \"col\": 4}}, {\"id\": \"dR3nApY0xM\", \"type\": \"card\", \"data\": {\"card_name\": \"Import & Export\", \"col\": 4}}, {\"id\": \"fT8pLkNq2X\", \"type\": \"card\", \"data\": {\"card_name\": \"Payroll\", \"col\": 4}}, {\"id\": \"4f73996e83\", \"type\": \"card\", \"data\": {\"card_name\": \"Approvals\", \"col\": 4}}, {\"id\": \"eS4oBqZ1yN\", \"type\": \"card\", \"data\": {\"card_name\": \"Settings\", \"col\": 4}}, {\"id\": \"7ooFnnhfrc\", \"type\": \"card\", \"data\": {\"card_name\": \"SimplePay Integration\", \"col\": 4}}]",
  "creation": "2026-09-03 09:24:57",
  "custom_blocks": [],
  "docstatus": 0,
@@ -121,6 +121,35 @@
    "link_type": "Report",
    "onboard": 0,
    "report_ref_doctype": "Sage Payroll Employee",
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Approvals",
+   "link_count": 2,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Approvals",
+   "link_count": 0,
+   "link_to": "is-approvals",
+   "link_type": "Page",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "IS Approval Stage",
+   "link_count": 0,
+   "link_to": "IS Approval Stage",
+   "link_type": "DocType",
+   "onboard": 0,
    "type": "Link"
   },
   {
@@ -291,7 +320,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-01 11:42:21.736383",
+ "modified": "2026-12-08 13:26:21.537956",
  "modified_by": "Administrator",
  "module": "Isambane Attendance",
  "name": "IS Attendance",
