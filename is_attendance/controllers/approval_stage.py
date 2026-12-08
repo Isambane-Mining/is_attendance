@@ -40,7 +40,8 @@ def all_signed(stage):
 
 
 def pending_labels(stage):
-	return [row.column_label for row in stage.signatories if row.status == "Pending"]
+	"""Signatories still outstanding: Pending, or Rejected (until HR restarts approvals)."""
+	return [row.column_label for row in stage.signatories if row.status in ("Pending", "Rejected")]
 
 
 def is_turn(stage, row):
@@ -365,17 +366,30 @@ def _sync_signatories(stage):
 	A slot nobody was assigned to yet starts with whoever held it on the last document of this
 	type (same branch preferred), so managers usually only confirm.
 	"""
+	# Existing rows are updated in place, never re-created: the page addresses rows by name, and a
+	# render finishing after the page loaded must not invalidate the names it shows.
 	previous = {(row.group_heading or "", row.column_label): row for row in stage.signatories}
-	stage.set("signatories", [])
+	rows = []
 	for position, field in enumerate(_signing_fields(stage.reference_doctype), 1):
 		old = previous.get((field.group_heading or "", field.column_label))
-		user = old.user if old else _previous_assignee(stage.reference_doctype, field.column_label, stage.branch)
-		stage.append("signatories", {
-			"group_heading": field.group_heading, "column_label": field.column_label, "user": user,
-			"sign_order": cint(old.sign_order) if old and cint(old.sign_order) else position,
-			"status": "Not Required" if old and old.status == "Not Required" else "Pending",
+		values = {
+			"group_heading": field.group_heading, "column_label": field.column_label,
 			"name_prefilled": 1 if field.source_fieldname else 0,
-		})
+		}
+		if old:
+			old.update(values)
+			old.sign_order = cint(old.sign_order) or position
+			if old.status not in ("Pending", "Not Required", "Rejected"):
+				old.status = "Pending"
+			rows.append(old)
+		else:
+			rows.append(stage.append("signatories", {
+				**values, "user": _previous_assignee(stage.reference_doctype, field.column_label, stage.branch),
+				"sign_order": position, "status": "Pending",
+			}))
+	stage.set("signatories", rows)
+	for idx, row in enumerate(rows, 1):
+		row.idx = idx
 
 def _enqueue_render(stage_name, queue="short"):
 	frappe.enqueue("is_attendance.controllers.approval_stage.render_stage", queue=queue, timeout=RENDER_TIMEOUT,
@@ -641,7 +655,8 @@ def _row(stage, row_name):
 	for row in stage.signatories:
 		if row.name == row_name:
 			return row
-	frappe.throw(_("Signatory not found on {0}").format(stage.name))
+	frappe.throw(_("{0} changed since this page was loaded. Refresh the page and try again.").format(stage.name),
+	             title=_("Signatory not found"))
 
 
 def _require_manager():
@@ -671,6 +686,7 @@ def _waiting_on(stage):
 def _stage_summary(stage, user):
 	manager = is_manager(user)
 	editable = stage.docstatus == 0 and stage.status != "Cancelled"
+	signable = editable and stage.status != "Rejected" and bool(stage.document)
 	rows = []
 	for row in stage.signatories:
 		turn = is_turn(stage, row)
@@ -679,7 +695,8 @@ def _stage_summary(stage, user):
 			"user": row.user, "full_name": row.full_name or (frappe.utils.get_fullname(row.user) if row.user else None),
 			"status": row.status, "approved_on": row.approved_on, "sign_order": cint(row.sign_order),
 			"is_turn": row.status == "Pending" and turn, "is_mine": row.user == user,
-			"can_approve": editable and row.status == "Pending" and row.user == user and turn and bool(stage.document),
+			"rejected_on": row.rejected_on, "rejection_reason": row.rejection_reason,
+			"can_approve": signable and row.status == "Pending" and row.user == user and turn,
 			"can_assign": manager and editable and row.status != "Approved",
 		})
 	waiting = _waiting_on(stage)
@@ -690,6 +707,8 @@ def _stage_summary(stage, user):
 		"approved_count": stage.approved_count, "source_changed": stage.source_changed,
 		"has_pdf": bool(stage.document), "rendered_on": stage.rendered_on, "creation": stage.creation,
 		"waiting_on": [{"label": r.column_label, "user": r.full_name or r.user} for r in waiting],
+		"rejected_by": [{"label": r.column_label, "user": r.full_name or r.user, "reason": r.rejection_reason,
+		                 "on": r.rejected_on} for r in stage.signatories if r.status == "Rejected"],
 		"can_restart": manager and editable, "signatories": rows,
 	}
 
@@ -698,7 +717,7 @@ STAGE_LIST_FIELDS = ["name", "reference_doctype", "reference_name", "employee", 
                      "status", "docstatus", "required_count", "approved_count", "source_changed", "document",
                      "rendered_on", "creation"]
 SIGNATORY_LIST_FIELDS = ["name", "parent", "idx", "group_heading", "column_label", "user", "full_name", "status",
-                         "approved_on", "sign_order"]
+                         "approved_on", "sign_order", "rejected_on", "rejection_reason"]
 
 
 def _load_for_list(names):
@@ -727,7 +746,7 @@ def get_stages(include_approved=0, reference_doctype=None, search=None, stage=No
 	user = frappe.session.user
 	manager = is_manager(user)
 	include_approved = cint(include_approved)
-	statuses = ["Open", "Approved", "Completed"] if include_approved else ["Open"]
+	statuses = ["Open", "Rejected", "Approved", "Completed"] if include_approved else ["Open", "Rejected"]
 	filters = {"status": ["in", statuses]}
 	for field, value in (("reference_doctype", reference_doctype), ("branch", branch), ("company", company),
 	                     ("employee", employee)):
@@ -736,7 +755,7 @@ def get_stages(include_approved=0, reference_doctype=None, search=None, stage=No
 	if stage:
 		filters = {"name": stage}
 	if not manager:
-		row_status = ["Pending", "Approved"] if include_approved else ["Pending"]
+		row_status = ["Pending", "Approved", "Rejected"] if include_approved else ["Pending"]
 		mine = frappe.get_all(SIGNATORY, filters={"parenttype": STAGE, "user": user, "status": ["in", row_status]},
 		                      pluck="parent", distinct=True)
 		if not mine or (stage and stage not in mine):
@@ -752,8 +771,13 @@ def get_stages(include_approved=0, reference_doctype=None, search=None, stage=No
 	names = frappe.get_all(STAGE, filters=filters, or_filters=or_filters, pluck="name", ignore_permissions=True,
 	                       order_by="employee_name asc, employee asc, reference_doctype asc, creation asc",
 	                       limit=cint(limit) or 500)
-	return {"is_manager": manager, "total": total,
-	        "stages": [_stage_summary(stage, user) for stage in _load_for_list(names)]}
+	stages = [_stage_summary(stage, user) for stage in _load_for_list(names)]
+	employees = list({s["employee"] for s in stages if s["employee"]})
+	designations = dict(frappe.get_all("Employee", filters={"name": ["in", employees]}, fields=["name", "designation"],
+	                                   as_list=True, ignore_permissions=True)) if employees else {}
+	for summary in stages:
+		summary["designation"] = designations.get(summary["employee"])
+	return {"is_manager": manager, "total": total, "stages": stages}
 
 
 @frappe.whitelist()
@@ -809,12 +833,11 @@ def set_not_required(stage_name, row_name, not_required=1):
 	return _stage_summary(stage, frappe.session.user)
 
 
-@frappe.whitelist()
-def approve(stage_name, row_name):
-	"""Stamp the current user's signature, name and date into their cells and replace the PDF."""
-	user = frappe.session.user
-	stage = _load_stage(stage_name, for_update=True)
+def _my_turn(stage, row_name, user):
+	"""The signatory row the user may approve or reject now (else throw)."""
 	_require_open(stage)
+	if stage.status == "Rejected":
+		frappe.throw(_("{0} was rejected; HR has to restart approvals first.").format(stage.name))
 	row = _row(stage, row_name)
 	if row.user != user:
 		frappe.throw(_("This approval is assigned to someone else."), frappe.PermissionError)
@@ -823,6 +846,36 @@ def approve(stage_name, row_name):
 	if not is_turn(stage, row):
 		frappe.throw(_("It isn't your turn yet: waiting on {0}.").format(
 			", ".join(r.column_label for r in _waiting_on(stage))))
+	return row
+
+
+@frappe.whitelist()
+def reject(stage_name, row_name, reason):
+	"""Decline to sign: blocks the whole document (nobody else can sign) until HR fixes it and restarts
+	approvals. The reason goes on the document's timeline and to whoever created the document."""
+	user = frappe.session.user
+	reason = (reason or "").strip()
+	if not reason:
+		frappe.throw(_("Give a reason for rejecting."))
+	stage = _load_stage(stage_name, for_update=True)
+	row = _my_turn(stage, row_name, user)
+	row.status = "Rejected"
+	row.rejected_on = now_datetime()
+	row.rejection_reason = reason
+	stage.save(ignore_permissions=True)
+	source = frappe.get_doc(stage.reference_doctype, stage.reference_name)
+	source.add_comment("Info", _("Rejected electronically as {0} by {1}: {2}").format(
+		row.column_label, frappe.utils.get_fullname(user), reason))
+	_notify_rejected(stage, row, source.owner)
+	return _stage_summary(stage, user)
+
+
+@frappe.whitelist()
+def approve(stage_name, row_name):
+	"""Stamp the current user's signature, name and date into their cells and replace the PDF."""
+	user = frappe.session.user
+	stage = _load_stage(stage_name, for_update=True)
+	row = _my_turn(stage, row_name, user)
 	cells = json.loads(stage.cell_map or "{}")
 	column = next((i for i, r in enumerate(stage.signatories) if r.name == row.name), None)
 	slot = cells.get(str(column)) or {}
@@ -851,13 +904,14 @@ def approve(stage_name, row_name):
 
 @frappe.whitelist()
 def restart(stage_name):
-	"""Clear every approval and re-render from the current document (keeps users and order)."""
+	"""Clear every approval and rejection and re-render from the current document (keeps users and order)."""
 	_require_manager()
 	stage = _load_stage(stage_name, for_update=True)
 	_require_open(stage)
 	for row in stage.signatories:
-		if row.status == "Approved":
+		if row.status in ("Approved", "Rejected"):
 			row.status, row.approved_on, row.sign_profile, row.pdf_sha256 = "Pending", None, None, None
+			row.rejected_on, row.rejection_reason = None, None
 	stage.source_changed = 0
 	stage.save(ignore_permissions=True)
 	frappe.get_doc(stage.reference_doctype, stage.reference_name).add_comment(
@@ -898,6 +952,24 @@ def _notify_turn(stage, rows):
 			message=_("Your approval is required on <b>{0}</b> as <b>{1}</b>.<br><br><a href=\"{2}\">Open Approvals</a>")
 			.format(escape_html(_describe(stage)), escape_html(row.column_label), link),
 			reference_doctype=STAGE, reference_name=stage.name)
+
+
+def _notify_rejected(stage, row, owner):
+	"""Tell whoever created the document (if not the one rejecting) that it was rejected, and why."""
+	if not owner or owner == frappe.session.user:
+		return
+	email = frappe.db.get_value("User", {"name": owner, "enabled": 1}, "email")
+	if not email:
+		return
+	frappe.sendmail(
+		recipients=[email],
+		subject=_("Rejected: {0}").format(_describe(stage)),
+		message=_("<b>{0}</b> was rejected by {1} (signing as {2}):<br><br><i>{3}</i><br><br>"
+		          "Correct the document, then use <b>Restart Approvals</b> on <a href=\"{4}\">Approvals</a>.")
+		.format(escape_html(_describe(stage)), escape_html(frappe.utils.get_fullname(frappe.session.user)),
+		        escape_html(row.column_label), escape_html(row.rejection_reason),
+		        get_url(f"{PAGE_ROUTE}?stage={stage.name}")),
+		reference_doctype=STAGE, reference_name=stage.name)
 
 
 def pending_by_user():

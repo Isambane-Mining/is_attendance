@@ -18,7 +18,10 @@ class ISApprovalStage(Document):
 		self.required_count = sum(1 for row in self.signatories if row.status != "Not Required")
 		self.approved_count = sum(1 for row in self.signatories if row.status == "Approved")
 		if self.docstatus == 0:
-			self.status = "Approved" if approval_stage.all_signed(self) else "Open"
+			if any(row.status == "Rejected" for row in self.signatories):
+				self.status = "Rejected"  # stays blocked until HR restarts approvals
+			else:
+				self.status = "Approved" if approval_stage.all_signed(self) else "Open"
 
 	def before_submit(self):
 		if not self.flags.from_source_document:
