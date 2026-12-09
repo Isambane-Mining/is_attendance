@@ -1,0 +1,50 @@
+{
+ "doctype": "Page",
+ "name": "employee-absenteeism-console",
+ "page_name": "employee-absenteeism-console",
+ "title": "Employee Absenteeism",
+ "module": "Isambane Attendance",
+ "standard": "Yes",
+ "system_page": 0,
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "HR Manager"
+  },
+  {
+   "role": "HR User"
+  },
+  {
+   "role": "IR User"
+  },
+  {
+   "role": "Production Supervisor"
+  },
+  {
+   "role": "Engineering Supervisor"
+  },
+  {
+   "role": "Drill Supervisor"
+  },
+  {
+   "role": "Production Area Manager"
+  },
+  {
+   "role": "Engineering Area Manager"
+  },
+  {
+   "role": "Production Manager"
+  },
+  {
+   "role": "Engineering Manager"
+  },
+  {
+   "role": "Payroll Manager"
+  },
+  {
+   "role": "Payroll User"
+  }
+ ]
+}

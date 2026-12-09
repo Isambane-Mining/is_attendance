@@ -121,3 +121,7 @@ doctype_js = {
 	"SimplePay Settings": "public/js/simplepay_settings.js",
 	"Leave Application": "public/js/simplepay_leave_application.js",
 }
+
+# Independent operational capture; never changes HR Attendance or Leave records.
+permission_query_conditions["Employee Absenteeism"] = "is_attendance.controllers.absenteeism.permission_query"
+has_permission["Employee Absenteeism"] = "is_attendance.controllers.absenteeism.has_permission"

@@ -1,0 +1,234 @@
+{
+ "doctype": "DocType",
+ "name": "Employee Absenteeism",
+ "module": "Isambane Attendance",
+ "engine": "InnoDB",
+ "field_order": [
+  "site",
+  "date",
+  "shift",
+  "people_section",
+  "supervisor",
+  "supervisor_name",
+  "people_column",
+  "controller",
+  "controller_name",
+  "employees_section",
+  "absent_employees",
+  "total_absent",
+  "submission_key"
+ ],
+ "fields": [
+  {
+   "fieldname": "site",
+   "label": "Site",
+   "fieldtype": "Link",
+   "options": "Branch",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "date",
+   "label": "Date",
+   "fieldtype": "Date",
+   "reqd": 1,
+   "default": "Today",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "shift",
+   "label": "Shift",
+   "fieldtype": "Select",
+   "options": "Day\nNight",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "people_section",
+   "label": "",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "supervisor",
+   "label": "Supervisor Employee ID",
+   "fieldtype": "Link",
+   "options": "Employee",
+   "reqd": 1
+  },
+  {
+   "fieldname": "supervisor_name",
+   "label": "Supervisor Full Name",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "people_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "controller",
+   "label": "Controller Employee ID",
+   "fieldtype": "Link",
+   "options": "Employee",
+   "reqd": 1
+  },
+  {
+   "fieldname": "controller_name",
+   "label": "Controller Full Name",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "employees_section",
+   "label": "Absent Employees",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "absent_employees",
+   "label": "Absent Employees",
+   "fieldtype": "Table",
+   "options": "Employee Absence Detail",
+   "reqd": 1
+  },
+  {
+   "fieldname": "total_absent",
+   "label": "Total Absent",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "submission_key",
+   "label": "Submission Key",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "unique": 1,
+   "no_copy": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "report": 1,
+   "delete": 1
+  },
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "report": 1,
+   "delete": 0
+  },
+  {
+   "role": "HR User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "report": 1,
+   "delete": 0
+  },
+  {
+   "role": "IR User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "report": 1,
+   "delete": 0
+  },
+  {
+   "role": "Production Supervisor",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "report": 1,
+   "delete": 0
+  },
+  {
+   "role": "Engineering Supervisor",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "report": 1,
+   "delete": 0
+  },
+  {
+   "role": "Drill Supervisor",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "report": 1,
+   "delete": 0
+  },
+  {
+   "role": "Production Area Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "report": 1,
+   "delete": 0
+  },
+  {
+   "role": "Engineering Area Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "report": 1,
+   "delete": 0
+  },
+  {
+   "role": "Production Manager",
+   "read": 1,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "Engineering Manager",
+   "read": 1,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "Payroll Manager",
+   "read": 1,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "Payroll User",
+   "read": 1,
+   "print": 1,
+   "report": 1
+  }
+ ],
+ "creation": "2026-12-08 10:00:00",
+ "modified": "2026-12-08 10:00:00",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "date",
+ "sort_order": "DESC",
+ "actions": [],
+ "links": [],
+ "states": [],
+ "autoname": "",
+ "naming_rule": "By script",
+ "track_changes": 1,
+ "allow_rename": 0,
+ "search_fields": "site,date,shift"
+}

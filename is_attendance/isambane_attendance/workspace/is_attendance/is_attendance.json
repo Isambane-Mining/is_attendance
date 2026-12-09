@@ -17,7 +17,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Reports & Dashboard",
-   "link_count": 4,
+   "link_count": 5,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -42,6 +42,16 @@
    "link_type": "Report",
    "onboard": 0,
    "report_ref_doctype": "Employee Checkin",
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Employee Absenteeism",
+   "link_count": 0,
+   "link_to": "employee-absenteeism-console",
+   "link_type": "Page",
+   "onboard": 0,
    "type": "Link"
   },
   {
@@ -352,6 +362,21 @@
   },
   {
    "role": "IR User"
+  },
+  {
+   "role": "Production Supervisor"
+  },
+  {
+   "role": "Engineering Supervisor"
+  },
+  {
+   "role": "Drill Supervisor"
+  },
+  {
+   "role": "Production Manager"
+  },
+  {
+   "role": "Engineering Manager"
   }
  ],
  "sequence_id": 1.0,

@@ -1,0 +1,59 @@
+{
+ "doctype": "DocType",
+ "name": "Employee Absence Detail",
+ "module": "Isambane Attendance",
+ "engine": "InnoDB",
+ "field_order": [
+  "employee",
+  "employee_name",
+  "absence_type",
+  "remarks"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee",
+   "label": "Employee Number",
+   "fieldtype": "Link",
+   "options": "Employee",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "employee_name",
+   "label": "Employee Name",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "absence_type",
+   "label": "Absence Type",
+   "fieldtype": "Select",
+   "options": "\nSick Leave\nAnnual Leave\nAbsent Without Notice\nFamily Responsibility Leave\nOther",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "remarks",
+   "label": "Remarks",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Optional. Maximum 1,000 characters."
+  }
+ ],
+ "permissions": [],
+ "creation": "2026-12-08 10:00:00",
+ "modified": "2026-12-08 10:00:00",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "idx",
+ "sort_order": "DESC",
+ "actions": [],
+ "links": [],
+ "states": [],
+ "istable": 1
+}
