@@ -6,13 +6,16 @@ from frappe.core.doctype.user_permission.user_permission import get_user_permiss
 
 from is_attendance.permissions import responsible_branches_for_user
 
-DOCTYPE = 'Employee Absenteeism'
-ABSENCE_TYPES = ('Sick Leave', 'Annual Leave', 'Absent Without Notice', 'Family Responsibility Leave', 'Other')
+DOCTYPE = 'Employee Absence'
+ABSENCE_TYPES = ('Illness', 'AWOP', 'Leave')
+LEGACY_ABSENCE_TYPES = ('Sick Leave', 'Annual Leave', 'Absent Without Notice', 'Family Responsibility Leave', 'Other')
+EQUIPMENT_CATEGORIES = ('ADT', 'Excavator', 'Dozer', 'Grader', 'Service Truck', 'Diesel Bowsers', 'Water Bowser', 'TLB', 'FEL')
+CATEGORY_LABELS = {'Diesel Bowsers': 'Diesel Bowser', 'FEL': 'Front End Loader'}
 
 
 def require_access(ptype='read'):
     if frappe.session.user == 'Guest' or not frappe.has_permission(DOCTYPE, ptype):
-        frappe.throw(_('Not permitted to access Employee Absenteeism.'), frappe.PermissionError)
+        frappe.throw(_('Not permitted to access Employee Absence.'), frappe.PermissionError)
 
 
 def allowed_sites(user=None):
@@ -39,7 +42,7 @@ def permission_query(user=None):
         return ''
     if not sites:
         return '1=0'
-    return '`tabEmployee Absenteeism`.`site` in ({})'.format(','.join(frappe.db.escape(s) for s in sites))
+    return '`tabEmployee Absence`.`site` in ({})'.format(','.join(frappe.db.escape(s) for s in sites))
 
 
 def has_permission(doc, user=None, ptype=None):
@@ -143,7 +146,7 @@ def save_submission(data):
     data = frappe.parse_json(data)
     if not isinstance(data, dict):
         frappe.throw(_('Invalid submission.'))
-    for field in ('site', 'date', 'shift', 'supervisor', 'controller'):
+    for field in ('site', 'date', 'shift'):
         if not data.get(field):
             frappe.throw(_('{0} is required.').format(field.replace('_', ' ').title()))
     name = data.get('name')
@@ -159,9 +162,15 @@ def save_submission(data):
         doc = frappe.new_doc(DOCTYPE)
     for field in ('site', 'date', 'shift', 'supervisor', 'controller'):
         doc.set(field, data.get(field))
+    if doc.docstatus != 0:
+        frappe.throw(_('Submitted reports cannot be edited.'), frappe.PermissionError)
+    if 'operator_availability' in data:
+        doc.set('operator_availability', [])
+        for row in data.get('operator_availability') or []:
+            doc.append('operator_availability', {key: row.get(key) for key in ('name', 'asset_category', 'operator_count')})
     doc.set('absent_employees', [])
     for row in data.get('absent_employees') or []:
-        doc.append('absent_employees', {key: row.get(key) for key in ('employee', 'absence_type', 'remarks')})
+        doc.append('absent_employees', {key: row.get(key) for key in ('name', 'asset_category', 'employee', 'absence_type', 'remarks', 'leave_application_verified')})
     doc.save()
     return doc.as_dict()
 
@@ -190,10 +199,47 @@ def generate_report(from_date, to_date, site=None, shift=None):
         doc = frappe.get_doc(DOCTYPE, name)
         doc.check_permission('read')
         reports.append({key: doc.get(key) for key in
-                        ('name', 'site', 'date', 'shift', 'supervisor_name', 'controller_name', 'owner')})
+                        ('name', 'site', 'date', 'shift', 'supervisor_name', 'controller_name', 'owner', 'docstatus', 'submitted_on', 'legacy_absence_record')})
         reports[-1].update(total_absent=len(doc.absent_employees),
+                             operator_availability=[dict(asset_category=CATEGORY_LABELS.get(r.asset_category, r.asset_category), operator_count=r.operator_count) for r in doc.get('operator_availability', [])],
                              captured_by=frappe.db.get_value('User', doc.owner, 'full_name') or doc.owner,
-                             absent_employees=[{key: row.get(key) for key in ('employee', 'employee_name', 'absence_type', 'remarks')}
+                             absent_employees=[{key: row.get(key) for key in ('employee', 'employee_name', 'asset_category', 'absence_type', 'leave_application_verified', 'remarks')}
                                                for row in doc.absent_employees])
     return {'reports': reports, 'generated_on': now_datetime(),
             'total_absent': sum(r['total_absent'] for r in reports)}
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def category_query(doctype, txt, searchfield, start, page_len, filters=None):
+    require_access('create')
+    names = [c for c in EQUIPMENT_CATEGORIES if txt.lower() in (c + ' ' + CATEGORY_LABELS.get(c, c)).lower()]
+    return [(c, CATEGORY_LABELS.get(c, c)) for c in names if frappe.db.exists('Asset Category', c)][start:start + min(page_len, 50)]
+
+
+def set_leave_verification(name, row_name, verified, expected_modified=None):
+    """Trusted future controller write path, deliberately not an HTTP endpoint.
+
+    The caller must first find approved leave for the employee/date. This helper
+    makes no leave decision and changes only the specified submitted child's bit.
+    """
+    if frappe.session.user != 'Administrator':
+        frappe.throw(_('Only a trusted system process may verify leave.'), frappe.PermissionError)
+    if verified not in (True, False, 0, 1):
+        frappe.throw(_('Verification must be true or false.'))
+    from is_attendance.isambane_attendance.doctype.employee_absence.employee_absence import verification_write
+    doc = frappe.get_doc(DOCTYPE, name)
+    if doc.docstatus != 1:
+        frappe.throw(_('Only submitted reports can be verified.'))
+    row = next((r for r in doc.absent_employees if r.name == row_name), None)
+    if not row:
+        frappe.throw(_('Employee row not found.'))
+    if expected_modified:
+        doc.modified = expected_modified
+    row.leave_application_verified = int(verified)
+    token = verification_write.set(True)
+    try:
+        doc.save()
+    finally:
+        verification_write.reset(token)
+    return doc

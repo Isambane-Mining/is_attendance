@@ -1,5 +1,10 @@
 # Employee absenteeism — LAB implementation
 
+> Current workflow (11 December 2026): the operational DocType is now **Employee
+> Absence**, submittable, with manual operator totals and a standard WhatsApp print
+> format. See [current workflow, migration and verification](employee_absence_workflow.md).
+> The implementation history below retains earlier milestones.
+
 Scope: is_attendance on existing juan branch, LAB juan.isambane.co.za only. No commits,
 core edits, Employee creation, Attendance/Leave/payroll writes, or external messaging.
 
@@ -9,8 +14,8 @@ absence type and optional remarks. Server validates and derives names/counts, re
 duplicate employees and uses a unique hashed site/date/shift key for race protection.
 Draft documents remain editable with Frappe optimistic concurrency and audit history.
 
-Use a Desk Page with Capture/Report tabs, existing Link controls, explicit load/new
-and duplicate-to-existing flow. Range reporting returns permission-filtered documents;
+The console is now report-only (2026-12-11). Capture and editing use the standard
+Employee Absenteeism DocType form. Range reporting returns permission-filtered documents;
 each shift has its own mockup-inspired canvas, PNG download and print. Direct canvas
 rendering avoids a new HTML rasterizer dependency and ensures exports match previews.
 
@@ -39,11 +44,11 @@ Open Attendance → Employee Absenteeism, or:
 The direct `/desk/employee-absenteeism-console` route also works. The standard
 DocType list remains at `/desk/employee-absenteeism`.
 
-Capture supports existing Employee/Branch search, multiple rows, duplicate warnings,
-Open Existing Submission, saved-document selection, editing, and unsaved-change
-confirmation. Inputs and document navigation lock while saving. Standard DocType
-forms also use the module's scoped identity queries. Report provides an inclusive
-site/date/shift filter, per-submission previews, per-image PNG download, and printing
+The console opens directly into a full-width Report interface with no tabs or capture
+controls. Capture and editing remain available through the standard Employee Absenteeism
+DocType list/form, which retains scoped Employee/Branch queries and immediate name
+lookups. Reports provide inclusive site/date/shift filters, per-submission previews,
+per-image PNG downloads, an Open Submission action to the standard form, and printing
 of all image pages for a submission. Image pages use the mockup's ISAMBANE wordmark,
 blue/light-blue/green bands, staff identities, totals and absence table. Generated
 images contain only the report and are 1,800 pixels wide, at most 2,400 pixels tall.
@@ -321,3 +326,58 @@ module changes elsewhere remain preserved):
 No known functional issue remains from these checks. Existing report limits and the
 Chromium/physical-printer verification scope above still apply. No Live change,
 commit or push was performed.
+
+
+## Report-only console — 2026-12-11
+
+The custom console now contains only Site, From Date, To Date and Shift filters,
+Generate Report, previews and per-image Download PNG/Print/Open Submission actions.
+Tab navigation, capture controls, saved selector, custom row/name bindings, edit/save
+state and all custom capture handlers/styles were removed after checking references.
+The console no longer imports the identity helper; the standard DocType still does.
+Open Submission uses `frappe.set_route("Form", "Employee Absenteeism", report.name)`.
+
+The standard form's former Capture / Report button is now Report. Existing document
+links to the console are still supported: the unchanged permission-checked
+`load_submission` API provides site/date/shift to prefill filters and generate the
+corresponding report. The console's capabilities check is retained. No Python API,
+DocType schema, permission definition, naming rule, branch restriction, stale-edit
+protection or renderer was changed. No migration is required for this frontend change.
+
+Browser tests were updated for the new interface rather than retaining tests against
+removed capture controls. Standard-form name/save/edit tests remain separate.
+Verification results:
+
+- The report-only test first failed against the prior interface (11 obsolete elements),
+  then passed with no tabs/capture elements and an immediately visible full-width report.
+- Administrator browser acceptance passed: actual Site autocomplete, site/date/shift
+  filtering across Day/Night and two sites, PNG pixels/dimensions/download, printing,
+  empty results, mobile layout and Open Submission/Report round trip to the standard form.
+- An actual 23-employee submission produced multiple image pages; every image downloaded
+  individually and the print document contained all pages. Synthetic submissions were
+  deleted in finally. Renderer edge cases verify overall totals and Page i/N footers.
+- Standard-form browser tests passed for immediate employee/supervisor/controller names,
+  long names, delayed-selection race protection, save/reopen/edit and new references.
+- 17 server integration tests and 13 existing Clocking Adjustment regressions passed;
+  permissions, branch scope, duplicate prevention and stale-edit checks remain in place.
+- Supervisor and management browser sessions passed the same report/navigation/export
+  checks, retained standard-form write/read-only access, and rejected an unassigned
+  branch with HTTP 403. Final browser suites recorded zero console errors, failed
+  requests or HTTP 5xx responses.
+- JavaScript syntax, app-configured ESLint and diff whitespace checks passed. The system
+  ESLint 6 was incompatible with the existing es2022 config; the installed Raven ESLint
+  successfully validated both changed production files without changing config.
+- Node 24 LAB asset build succeeded and LAB cache was cleared.
+
+Files changed in this update (relative to apps/is_attendance):
+
+- `is_attendance/isambane_attendance/page/employee_absenteeism_console/employee_absenteeism_console.js`
+- `is_attendance/isambane_attendance/doctype/employee_absenteeism/employee_absenteeism.js`
+- `tests/verify_absenteeism_browser.cjs`
+- `tests/verify_absenteeism_roles_browser.cjs`
+- `tests/verify_absenteeism_names_browser.cjs`
+- `docs/employee_absenteeism.md`
+
+The pre-existing untracked console .bak file is preserved. No Live changes, commits or
+pushes were made. Temporary browser users, branch assignments and sessions are removed
+with the fixture helper after final verification.

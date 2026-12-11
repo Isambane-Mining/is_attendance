@@ -123,5 +123,5 @@ doctype_js = {
 }
 
 # Independent operational capture; never changes HR Attendance or Leave records.
-permission_query_conditions["Employee Absenteeism"] = "is_attendance.controllers.absenteeism.permission_query"
-has_permission["Employee Absenteeism"] = "is_attendance.controllers.absenteeism.has_permission"
+permission_query_conditions["Employee Absence"] = "is_attendance.controllers.absenteeism.permission_query"
+has_permission["Employee Absence"] = "is_attendance.controllers.absenteeism.has_permission"

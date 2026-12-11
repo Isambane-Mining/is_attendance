@@ -9,7 +9,8 @@ from werkzeug.wrappers import Request
 
 AUTH_FILE = '/tmp/absenteeism-lab-auth.json'
 USERS = {'supervisor': ('absenteeism-browser-capture@example.invalid', 'Production Supervisor'),
-         'management': ('absenteeism-browser-view@example.invalid', 'Payroll Manager')}
+         'management': ('absenteeism-browser-view@example.invalid', 'Payroll Manager'),
+         'control': ('absenteeism-browser-control@example.invalid', 'Control Clerk')}
 os.chdir('/home/juan/juan-bench/sites')
 frappe.init(site='juan.isambane.co.za')
 frappe.connect()
@@ -19,8 +20,8 @@ try:
     if '--cleanup' in sys.argv:
         if os.path.exists(AUTH_FILE):
             fixture = json.load(open(AUTH_FILE)).get('fixture_name')
-            if fixture and frappe.db.exists('Employee Absenteeism', fixture):
-                frappe.delete_doc('Employee Absenteeism', fixture)
+            if fixture and frappe.db.exists('Employee Absence', fixture):
+                frappe.delete_doc('Employee Absence', fixture)
         for user, _ in USERS.values():
             frappe.db.delete('IS Attendance User Branch', {'user': user})
             if frappe.db.exists('User', user):
@@ -28,7 +29,7 @@ try:
         if os.path.exists(AUTH_FILE):
             data = json.load(open(AUTH_FILE))
             from frappe.sessions import delete_session
-            for sid in [data['sid'], data['supervisor_sid'], data['management_sid']]:
+            for sid in [data[key] for key in data if key == 'sid' or key.endswith('_sid')]:
                 delete_session(sid)
             os.unlink(AUTH_FILE)
         frappe.db.commit()
@@ -52,7 +53,7 @@ try:
         from is_attendance.controllers.absenteeism import save_submission
         frappe.set_user('Administrator')
         employees = frappe.get_all('Employee', filters={'branch':'Koppie'}, pluck='name', limit=2)
-        fixture = save_submission(dict(site='Koppie',date='2098-12-03',shift='Day',supervisor=employees[0],controller=employees[1],absent_employees=[dict(employee=employees[0],absence_type='Other',remarks='Temporary browser fixture')]))
+        fixture = save_submission(dict(site='Koppie',date='2098-12-03',shift='Day',supervisor=employees[0],controller=employees[1],absent_employees=[dict(employee=employees[0],asset_category='ADT', absence_type='Leave',remarks='Temporary browser fixture')]))
         data['fixture_name'] = fixture['name']
         fd = os.open(AUTH_FILE, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
         with os.fdopen(fd, 'w') as f:

@@ -15,7 +15,7 @@ class AbsenteeismLAB(unittest.TestCase):
         self.api = absenteeism
         self.payload = dict(site='Koppie', date='2098-12-01', shift='Day',
                             supervisor=self.employees[0], controller=self.employees[1],
-                            absent_employees=[dict(employee=e, absence_type='Sick Leave', remarks='Test only')
+                            absent_employees=[dict(employee=e, asset_category='ADT', absence_type='Illness', remarks='Test only')
                                               for e in self.employees[:2]])
 
     def tearDown(self):
@@ -74,7 +74,7 @@ class AbsenteeismLAB(unittest.TestCase):
 
     def test_saved_submission_search_metadata_and_scope(self):
         saved = self.api.save_submission(self.payload)
-        rows = self.api.submission_query('Employee Absenteeism', saved['name'], 'name', 0, 10)
+        rows = self.api.submission_query('Employee Absence', saved['name'], 'name', 0, 10)
         self.assertEqual(rows[0][0], saved['name'])
         self.assertEqual(rows[0][1], 'Koppie')
         self.assertEqual(str(rows[0][2]), '2098-12-01')
@@ -84,7 +84,7 @@ class AbsenteeismLAB(unittest.TestCase):
                             parenttype='IS Attendance Settings', parentfield='hr_per_branch',
                             user=user, branch='Bankfontein')).insert(ignore_permissions=True)
         frappe.set_user(user)
-        self.assertFalse(self.api.submission_query('Employee Absenteeism', saved['name'], 'name', 0, 10))
+        self.assertFalse(self.api.submission_query('Employee Absence', saved['name'], 'name', 0, 10))
 
     def test_client_names_are_not_authoritative(self):
         self.payload['supervisor_name'] = 'FORGED NAME'
@@ -108,7 +108,7 @@ class AbsenteeismLAB(unittest.TestCase):
             self.api.save_submission(self.payload)
 
     def test_schema_available(self):
-        self.assertTrue(frappe.db.exists('DocType', 'Employee Absenteeism'))
+        self.assertTrue(frappe.db.exists('DocType', 'Employee Absence'))
         self.assertTrue(frappe.db.exists('DocType', 'Employee Absence Detail'))
 
     def test_create_edit_counts_and_no_hr_side_effects(self):
@@ -120,7 +120,7 @@ class AbsenteeismLAB(unittest.TestCase):
         self.assertTrue(saved['supervisor_name'])
         self.assertTrue(saved['absent_employees'][0]['employee_name'])
         saved['absent_employees'][0]['remarks'] = 'Edited'
-        saved['absent_employees'][0]['absence_type'] = 'Other'
+        saved['absent_employees'][0]['absence_type'] = 'Leave'
         edited = self.api.save_submission(saved)
         self.assertEqual(edited['name'], saved['name'])
         self.assertEqual(self.api.load_submission(saved['name'])['absent_employees'][0]['remarks'], 'Edited')
@@ -145,10 +145,10 @@ class AbsenteeismLAB(unittest.TestCase):
         second = self.api.save_submission(other)
         from MySQLdb import IntegrityError
         with self.assertRaises(IntegrityError):
-            frappe.db.set_value('Employee Absenteeism', second['name'], 'submission_key', saved['submission_key'])
+            frappe.db.set_value('Employee Absence', second['name'], 'submission_key', saved['submission_key'])
 
     def test_required_fields_and_types(self):
-        for key in ('site', 'date', 'shift', 'supervisor', 'controller', 'absent_employees'):
+        for key in ('site', 'date', 'shift'):
             with self.subTest(field=key):
                 data = self.payload.copy()
                 data[key] = None

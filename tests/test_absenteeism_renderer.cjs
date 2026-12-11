@@ -18,6 +18,12 @@ const assert=require('node:assert/strict');const path=require('node:path');
    assert(result.map(r=>r.label).join(';').includes('Employee 22:'));
    result.forEach((image,index)=>{assert.equal(image.count,'TOTAL ABSENT: 23');assert.equal(image.footer,`ABS-2098-12-10-DAY-00001 · Page ${index+1}/${result.length}`);});
   }
+  const operational=await page.evaluate(()=>{
+   const report={name:'ABS-2098-12-18-DAY-00001',site:'Koppie',date:'2098-12-18',shift:'Day',submitted_on:'2098-12-18 06:00:00',captured_by:'Control Clerk',total_absent:60,operator_availability:['ADT','Excavator','Dozer','Grader','Service Truck','Diesel Bowser','Water Bowser','TLB','Front End Loader'].map((asset_category,i)=>({asset_category,operator_count:i})),absent_employees:Array.from({length:60},(_,i)=>({employee_name:'Full Employee Name '+i,asset_category:'ADT',absence_type:['Illness','AWOP','Leave'][i%3],leave_application_verified:i===2}))};
+   return is_attendance.render_absenteeism(report,'2098-12-18 06:01').map(c=>({height:c.height,footer:c.__texts.find(t=>t.startsWith(report.name)),texts:c.__texts,label:c.getAttribute('aria-label')}));
+  });
+  assert(operational.length>1);operational.forEach((c,i)=>{assert(c.height<=2400);assert.equal(c.footer,`ABS-2098-12-18-DAY-00001 · Page ${i+1}/${operational.length}`);for(const text of ['TOTAL ABSENT: 60','TOTAL OPERATORS AVAILABLE: 36','Water Bowser','Front End Loader','Submitted: 2098-12-18 06:00:00'])assert(c.texts.includes(text));assert(c.label.includes('ADT: 0'));});
+  assert(operational.some(c=>c.texts.includes('Verified'))&&operational.some(c=>c.texts.includes('Not verified')));
   console.log('PASS renderer: ordinary, 1000-character and newline-heavy remarks; height-based pagination; all rows represented; PNG blobs render within 1800×2400.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,7 +1,7 @@
 /* global is_attendance */
 frappe.provide("is_attendance");
 
-// Both the custom capture page and standard DocType form use this exact lookup.
+// The standard operational absence form uses this scoped identity lookup.
 // Each binding owns a generation so a late response cannot overwrite a newer selection.
 is_attendance.bind_absenteeism_identity = function ({ get_employee, set_identity, is_active = () => true }) {
 	let generation = 0;

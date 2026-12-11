@@ -4,9 +4,11 @@
  "module": "Isambane Attendance",
  "engine": "InnoDB",
  "field_order": [
+  "asset_category",
   "employee",
   "employee_name",
   "absence_type",
+  "leave_application_verified",
   "remarks"
  ],
  "fields": [
@@ -31,18 +33,36 @@
    "fieldname": "absence_type",
    "label": "Absence Type",
    "fieldtype": "Select",
-   "options": "\nSick Leave\nAnnual Leave\nAbsent Without Notice\nFamily Responsibility Leave\nOther",
+   "options": "\nIllness\nAWOP\nLeave",
    "reqd": 1,
    "in_list_view": 1,
-   "columns": 3
+   "columns": 2
   },
   {
    "fieldname": "remarks",
    "label": "Remarks",
    "fieldtype": "Small Text",
-   "in_list_view": 1,
    "columns": 2,
-   "description": "Optional. Maximum 1,000 characters."
+   "description": "Historical remarks retained for compatibility.",
+   "hidden": 1
+  },
+  {
+   "fieldname": "asset_category",
+   "label": "Asset Category",
+   "fieldtype": "Link",
+   "options": "Asset Category",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "leave_application_verified",
+   "label": "Leave Application Verified",
+   "fieldtype": "Check",
+   "default": "0",
+   "read_only": 1,
+   "allow_on_submit": 1,
+   "in_list_view": 1,
+   "columns": 1
   }
  ],
  "permissions": [],

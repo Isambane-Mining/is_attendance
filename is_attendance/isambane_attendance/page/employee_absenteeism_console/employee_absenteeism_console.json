@@ -2,7 +2,7 @@
  "doctype": "Page",
  "name": "employee-absenteeism-console",
  "page_name": "employee-absenteeism-console",
- "title": "Employee Absenteeism",
+ "title": "Employee Absence",
  "module": "Isambane Attendance",
  "standard": "Yes",
  "system_page": 0,
@@ -45,6 +45,9 @@
   },
   {
    "role": "Payroll User"
+  },
+  {
+   "role": "Control Clerk"
   }
  ]
 }
