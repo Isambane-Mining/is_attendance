@@ -1,3 +1,8 @@
+> Historical implementation log. The current DocType is **Employee Absence**.
+> See [current workflow](employee_absence_workflow.md) and
+> [architecture review](employee_absence_architecture.md). Old names below describe
+> earlier implementations, not current routes or permission configuration.
+
 # Employee absenteeism — LAB implementation
 
 > Current workflow (11 December 2026): the operational DocType is now **Employee

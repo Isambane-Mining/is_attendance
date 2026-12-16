@@ -228,3 +228,6 @@ save/reopen/edit preserving child IDs/counts, Day/Night submit, and all nine pri
 categories in order including zeros. Existing server, permissions, historical report,
 PDF and attendance regressions are retained. LAB child schema reloaded, assets rebuilt
 and cache cleared. No backend submission, permission or stale-edit check was changed.
+
+Architecture rationale, retained permission hooks and upgrade safety are documented
+in [Employee Absence architecture review](employee_absence_architecture.md).
