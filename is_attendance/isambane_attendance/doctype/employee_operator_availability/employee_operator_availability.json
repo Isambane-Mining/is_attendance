@@ -1,0 +1,38 @@
+{
+ "doctype": "DocType",
+ "name": "Employee Operator Availability",
+ "module": "Isambane Attendance",
+ "engine": "InnoDB",
+ "istable": 1,
+ "field_order": [
+  "asset_category",
+  "operator_count"
+ ],
+ "fields": [
+  {
+   "fieldname": "asset_category",
+   "label": "Asset Category",
+   "fieldtype": "Link",
+   "options": "Asset Category",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 7,
+   "read_only": 1
+  },
+  {
+   "fieldname": "operator_count",
+   "label": "Operator Count",
+   "fieldtype": "Int",
+   "reqd": 1,
+   "non_negative": 1,
+   "in_list_view": 1,
+   "columns": 3,
+   "default": "0"
+  }
+ ],
+ "permissions": [],
+ "actions": [],
+ "links": [],
+ "states": [],
+ "editable_grid": 1
+}
