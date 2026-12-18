@@ -93,29 +93,16 @@ large reports split into numbered 1800px-wide images, bounded to 2400px height. 
 image retains overall totals and numbering. Open Submission opens the standard new
 DocType form; the form's Report action prefills the console for that document.
 
-## Migration and history
+## Release and historical LAB data
 
-`is_attendance.patches.rename_employee_absence` is registered in **pre_model_sync**.
-It uses Frappe's DocType rename, which preserves record names and updates DocType
-links, child parent types and User Permission references. It refuses to merge if both
-DocTypes already exist. On a fresh install model sync creates only Employee Absence.
+The supported `version-16` base has no earlier Employee Absenteeism DocType.
+There is no automatic rename, deletion, or data migration for this feature.
+Normal model sync creates Employee Absence and its child tables.
 
-Frappe's table rename commits DDL internally. The patch resumes safely if interrupted
-after that rename. It adds the historical marker with SQL default 1 atomically for
-existing rows, then changes the default to 0 for new records. Reruns do not re-mark
-new operational reports. No historical document was submitted, renamed or converted.
-
-Both LAB historical documents were compared to a pre-migration snapshot: references,
-creation/modified timestamps, branches/dates/shifts, employee row IDs, absence reasons
-and remarks were unchanged. Their original reasons remain valid only for unchanged
-persisted historical rows; new rows cannot use the old reason vocabulary. Historical
-forms and reports work without operator totals. Submitting an upgraded historical
-draft requires completing its nine totals and employee categories explicitly.
-
-LAB deployment used the registered rename patch and targeted reloads of the affected
-DocTypes, Print Format, Page, Sidebar and Workspace. No full migration of unrelated
-apps was run. Node 24 asset build and LAB cache clearing were performed. Only the
-verified LAB Gunicorn master at port 8007 was gracefully reloaded.
+Existing development LAB records and their historical markers are not changed.
+Their saved reasons remain valid only for unchanged historical rows; new
+records must use the current reasons. Historical forms and reports remain
+readable without operator totals.
 
 Browser verification exposed an existing LAB realtime configuration problem: with
 developer mode enabled and no webserver_host, Socket.IO called
@@ -177,16 +164,15 @@ backup file remain preserved.
 Paths are relative to `apps/is_attendance` unless otherwise noted. Earlier report-only
 changes remain included in the working tree. No unrelated files were reset.
 
-- Renamed `is_attendance/isambane_attendance/doctype/employee_absenteeism/` to
-  `.../doctype/employee_absence/` (`__init__.py`, JSON, Python controller and form JS).
+- New `is_attendance/isambane_attendance/doctype/employee_absence/`
+  (`__init__.py`, JSON, Python controller and form JS).
 - `is_attendance/isambane_attendance/doctype/employee_absence_detail/employee_absence_detail.json`
 - `is_attendance/isambane_attendance/doctype/employee_absence_detail/employee_absence_detail.py`
 - New `is_attendance/isambane_attendance/doctype/employee_operator_availability/`
   (`__init__.py`, JSON and Python controller).
 - New `is_attendance/isambane_attendance/print_format/employee_absence_whatsapp/`
   (`__init__.py` and standard JSON).
-- `is_attendance/controllers/absenteeism.py`, `is_attendance/hooks.py`,
-  `is_attendance/patches.txt`, new `is_attendance/patches/rename_employee_absence.py`.
+- `is_attendance/controllers/absenteeism.py`, `is_attendance/hooks.py`.
 - `is_attendance/isambane_attendance/page/employee_absenteeism_console/employee_absenteeism_console.js`
 - `is_attendance/isambane_attendance/page/employee_absenteeism_console/employee_absenteeism_console.json`
 - `is_attendance/isambane_attendance/sidebar/attendance/attendance.json`
