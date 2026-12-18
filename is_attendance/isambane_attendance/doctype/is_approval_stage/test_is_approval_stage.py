@@ -42,6 +42,14 @@ def _fresh_stage(doctype, name, created):
 	return stage_name
 
 
+def _require(stage, *rows):
+	"""Flip rows from their Not-Required default back to Pending - the "Require" action a
+	manager takes on the Approvals page for the signatories that actually apply to this
+	document. Caller must already be signed in as a manager."""
+	for row in rows:
+		a.set_not_required(stage.name, row.name, 0)
+
+
 def _test_file_urls(stage_names):
 	return frappe.get_all("File", filters={"attached_to_doctype": a.STAGE, "attached_to_name": ["in", stage_names or [""]]},
 	                      pluck="file_url")
@@ -130,6 +138,7 @@ class TestISApprovalStage(IntegrationTestCase):
 		stage = self._new_stage()
 		first, second = stage.signatories[0], stage.signatories[1]
 		frappe.set_user(USERS[0][0])
+		_require(stage, first, second)
 		a.assign(stage.name, first.name, USERS[1][0])
 		a.assign(stage.name, second.name, USERS[2][0])
 		a.set_sign_order(stage.name, second.name, 1)  # parallel: both due now
@@ -175,6 +184,7 @@ class TestISApprovalStage(IntegrationTestCase):
 	def test_approve_stamps_replaces_pdf_and_gates_submit(self):
 		stage = self.stage()
 		frappe.set_user(USERS[0][0])
+		_require(stage, stage.signatories[0])
 		for row in stage.signatories[1:]:
 			a.set_not_required(self.stage_name, row.name, 1)
 		a.assign(self.stage_name, stage.signatories[0].name, USERS[1][0])
@@ -190,6 +200,9 @@ class TestISApprovalStage(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			a.approve(self.stage_name, before.signatories[0].name)
 		frappe.set_user("Administrator")
+		# Not Required rows remain alongside the one real approval: a human submits the source
+		# document themselves, the system doesn't do it for them (see _maybe_auto_submit_source()).
+		self.assertEqual(frappe.db.get_value(SOURCE, self.source.name, "docstatus"), 0)
 
 		after = self.stage()
 		self.assertEqual(after.status, "Approved")
@@ -235,6 +248,8 @@ class TestISApprovalStage(IntegrationTestCase):
 		result = a.track_document(SOURCE, name)
 		self.assertFalse(result["existing"])
 		self.assertEqual(result["stage"], a._stage_for(SOURCE, name))
+		stage = frappe.get_doc(a.STAGE, result["stage"])
+		_require(stage, stage.signatories[0])  # require at least one row to prove it's actually gated
 		self.assertNotIn(name, search())
 		self.assertEqual(a.track_document(SOURCE, name), {"stage": result["stage"], "existing": True})
 		frappe.set_user("Administrator")
@@ -256,6 +271,7 @@ class TestISApprovalStage(IntegrationTestCase):
 		stage = self._new_stage()
 		first, second = stage.signatories[0], stage.signatories[1]
 		frappe.set_user(USERS[0][0])
+		_require(stage, first, second)
 		for row in stage.signatories[2:]:
 			a.set_not_required(stage.name, row.name, 1)
 		a.assign(stage.name, first.name, USERS[2][0])
@@ -275,6 +291,7 @@ class TestISApprovalStage(IntegrationTestCase):
 	def test_reminders_list_only_due_approvals(self):
 		stage = self._new_stage()
 		frappe.set_user(USERS[0][0])
+		_require(stage, stage.signatories[0], stage.signatories[1])
 		a.assign(stage.name, stage.signatories[0].name, USERS[1][0])
 		a.assign(stage.name, stage.signatories[1].name, USERS[2][0])  # not due until the first signs
 		frappe.set_user("Administrator")
@@ -286,6 +303,44 @@ class TestISApprovalStage(IntegrationTestCase):
 		sent = {tuple(call.kwargs["recipients"]): call.kwargs for call in sendmail.call_args_list}
 		self.assertIn(stage.reference_name, sent[(USERS[1][0],)]["message"])
 		self.assertIn("/desk/is-approvals", sent[(USERS[1][0],)]["message"])
+
+	def test_new_signatories_default_to_not_required(self):
+		stage = self._new_stage()
+		self.assertTrue(stage.signatories)
+		self.assertTrue(all(row.status == "Not Required" for row in stage.signatories))
+		self.assertEqual(stage.required_count, 0)
+		# Nothing pending: a document nobody has opted any signatory into never blocks its own
+		# submission.
+		a.before_source_submit(frappe.get_doc(SOURCE, stage.reference_name))
+
+	def test_full_approval_auto_submits_source(self):
+		"""Every signatory genuinely Approved (none left Not Required): the source document
+		submits itself, and - since this runs as a real HR User, not Administrator, which
+		bypasses permission checks entirely - this is also what actually exercises the
+		IS Approval Stage submit-permission fix (ignore_permissions on the internal
+		stage.submit()/stage.cancel() calls)."""
+		stage = self._new_stage()
+		frappe.set_user(USERS[0][0])
+		rows = stage.signatories
+		_require(stage, *rows)
+		for row in rows:
+			a.assign(stage.name, row.name, USERS[1][0])
+		frappe.set_user(USERS[1][0])
+		for row in frappe.get_doc(a.STAGE, stage.name).signatories[:-1]:
+			a.approve(stage.name, row.name)
+		frappe.set_user("Administrator")
+		self.assertEqual(frappe.db.get_value(SOURCE, stage.reference_name, "docstatus"), 0)
+		# Unrelated to approvals: Leave Application's own submit rules require a signed-form
+		# attachment (ir/overrides/leave_application.py) and a status of Approved/Rejected
+		# (hrms core) - satisfy both so submission only turns on what this test is actually about.
+		frappe.db.set_value(SOURCE, stage.reference_name, "ir_attach_signed_leave_form", "test.pdf")
+		frappe.db.set_value(SOURCE, stage.reference_name, "status", "Approved")
+		last = frappe.get_doc(a.STAGE, stage.name).signatories[-1]
+		frappe.set_user(USERS[1][0])
+		a.approve(stage.name, last.name)  # the last approval: auto-submits the source document
+		frappe.set_user("Administrator")
+		self.assertEqual(frappe.db.get_value(SOURCE, stage.reference_name, "docstatus"), 1)
+		self.assertEqual(frappe.db.get_value(a.STAGE, stage.name, ["docstatus", "status"]), (1, "Completed"))
 
 
 class TestJobRequisitionApproval(IntegrationTestCase):
@@ -324,11 +379,11 @@ class TestJobRequisitionApproval(IntegrationTestCase):
 		                 ["Requesting Manager", "HR Manager", "Operations Manager"])
 		self.assertEqual(len(json.loads(stage.cell_map)), 3)
 
+		a.set_not_required(name, stage.signatories[0].name, 0)  # Require: the one row we approve below
 		doc.status = "Open & Approved"
 		with self.assertRaises(frappe.ValidationError):
 			a.validate_source(doc)
-		for row in stage.signatories:
-			a.set_not_required(name, row.name, 1) if row.idx > 1 else a.assign(name, row.name, "Administrator")
+		a.assign(name, stage.signatories[0].name, "Administrator")
 		with patch.object(a, "_profile_for", return_value=frappe._dict(
 				name=None, full_name="Admin", signature_image=None, signature_type="Typed", signature_text="Admin")):
 			a.approve(name, frappe.get_doc(a.STAGE, name).signatories[0].name)
