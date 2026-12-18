@@ -193,7 +193,12 @@ def _complete(doc):
 	if name:
 		stage = frappe.get_doc(STAGE, name)
 		if stage.docstatus == 0 and not pending_labels(stage):
+			# from_source_document only bypasses before_submit()'s own guard - submit() still
+			# runs Frappe's generic submit-permission check first, which no role is ever granted
+			# on this doctype (System Manager included - see is_approval_stage.json), so without
+			# ignore_permissions too this throws for every user, every time.
 			stage.flags.from_source_document = True
+			stage.flags.ignore_permissions = True
 			stage.submit()
 
 
@@ -216,6 +221,7 @@ def on_source_cancel(doc, method=None):
 		stage = frappe.get_doc(STAGE, name)
 		stage.flags.from_source_document = True
 		stage.flags.ignore_links = True
+		stage.flags.ignore_permissions = True
 		stage.cancel()
 
 
@@ -365,6 +371,10 @@ def _sync_signatories(stage):
 
 	A slot nobody was assigned to yet starts with whoever held it on the last document of this
 	type (same branch preferred), so managers usually only confirm.
+
+	New rows default to Not Required, not Pending: most signatories on most documents don't
+	apply, and a manager opts specific ones back in (the "Require" button) for the ones that do -
+	the reverse of making every document wait on five unassigned slots nobody has touched.
 	"""
 	# Existing rows are updated in place, never re-created: the page addresses rows by name, and a
 	# render finishing after the page loaded must not invalidate the names it shows.
@@ -385,7 +395,7 @@ def _sync_signatories(stage):
 		else:
 			rows.append(stage.append("signatories", {
 				**values, "user": _previous_assignee(stage.reference_doctype, field.column_label, stage.branch),
-				"sign_order": position, "status": "Pending",
+				"sign_order": position, "status": "Not Required",
 			}))
 	stage.set("signatories", rows)
 	for idx, row in enumerate(rows, 1):
@@ -899,7 +909,33 @@ def approve(stage_name, row_name):
 	frappe.get_doc(stage.reference_doctype, stage.reference_name).add_comment(
 		"Info", _("Approved electronically as {0} by {1}").format(row.column_label, frappe.utils.get_fullname(user)))
 	_notify_turn(stage, [r for r in _waiting_on(stage) if r.name not in before])
+	_maybe_auto_submit_source(stage)
 	return _stage_summary(stage, user)
+
+
+def _maybe_auto_submit_source(stage):
+	"""Submit the source document itself once every signatory is genuinely Approved - sparing
+	the approver a trip back to a now fully-signed draft just to click Submit.
+
+	Deliberately does nothing if even one signatory was left Not Required: that's a conscious
+	shortcut on this particular document, not full approval, so a human submits it themselves -
+	see _sync_signatories()'s Not-Required default and the "Require" toggle on the Approvals page.
+	"""
+	if stage.docstatus != 0 or not stage.signatories:
+		return
+	if not all(row.status == "Approved" for row in stage.signatories):
+		return
+	doc = frappe.get_doc(stage.reference_doctype, stage.reference_name)
+	if doc.docstatus != 0:
+		return
+	doc.flags.ignore_permissions = True
+	savepoint = "before_is_approval_auto_submit"
+	frappe.db.savepoint(savepoint)
+	try:
+		doc.submit()
+	except Exception:
+		frappe.db.rollback(save_point=savepoint)
+		frappe.log_error(title=f"Auto-submit after full approval failed: {stage.reference_doctype} {stage.reference_name}")
 
 
 @frappe.whitelist()
