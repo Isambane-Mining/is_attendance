@@ -121,3 +121,9 @@ doctype_js = {
 	"SimplePay Settings": "public/js/simplepay_settings.js",
 	"Leave Application": "public/js/simplepay_leave_application.js",
 }
+
+# Frappe requires these hooks for list/direct-read restrictions, including app-owned
+# DocTypes. Role grants remain native; handlers only narrow branch access.
+# See docs/employee_absence_architecture.md before changing either entry point.
+permission_query_conditions["Employee Absence"] = "is_attendance.isambane_attendance.doctype.employee_absence.permissions.permission_query"
+has_permission["Employee Absence"] = "is_attendance.isambane_attendance.doctype.employee_absence.permissions.has_permission"
