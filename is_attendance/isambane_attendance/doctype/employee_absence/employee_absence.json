@@ -15,9 +15,12 @@
   "controller_name",
   "availability_section",
   "operator_availability",
+  "multi_skilled_available",
   "employees_section",
   "absent_employees",
   "total_absent",
+  "multi_skilled_section",
+  "multi_skilled_allocations",
   "submission_key",
   "submitted_on",
   "legacy_absence_record"
@@ -102,6 +105,17 @@
    "in_list_view": 1
   },
   {
+   "fieldname": "multi_skilled_section",
+   "label": "Multi-skilled Allocations",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "multi_skilled_allocations",
+   "label": "Multi-skilled Allocations",
+   "fieldtype": "Table",
+   "options": "Employee Multi Skilled Allocation"
+  },
+  {
    "fieldname": "submission_key",
    "label": "Submission Key",
    "fieldtype": "Data",
@@ -120,6 +134,14 @@
    "label": "Operator Availability",
    "fieldtype": "Table",
    "options": "Employee Operator Availability"
+  },
+  {
+   "fieldname": "multi_skilled_available",
+   "label": "Multi-skilled operators available",
+   "fieldtype": "Int",
+   "non_negative": 1,
+   "default": "0",
+   "description": "Enter these operators here, not in the equipment counts above. The report adds them to their allocated categories."
   },
   {
    "fieldname": "submitted_on",

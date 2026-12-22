@@ -24,6 +24,22 @@ const assert=require('node:assert/strict');const path=require('node:path');
   });
   assert(operational.length>1);operational.forEach((c,i)=>{assert(c.height<=2400);assert.equal(c.footer,`ABS-2098-12-18-DAY-00001 · Page ${i+1}/${operational.length}`);for(const text of ['TOTAL ABSENT: 60','TOTAL OPERATORS AVAILABLE: 36','Water Bowser','Front End Loader','Submitted: 2098-12-18 06:00:00'])assert(c.texts.includes(text));assert(c.label.includes('ADT: 0'));});
   assert(operational.some(c=>c.texts.includes('Verified'))&&operational.some(c=>c.texts.includes('Not verified')));
+  const multi = await page.evaluate(() => {
+   const report = {
+    name: 'ABS-2098-12-18-DAY-00002', site: 'Koppie', date: '2098-12-18', shift: 'Day',
+    captured_by: 'Test', total_absent: 0, absent_employees: [],
+    operator_availability: [{asset_category:'Excavator',operator_count:42}],
+    total_operators_available: 44, multi_skilled_available: 42, multi_skilled_unallocated: 2,
+    multi_skilled_allocations: Array.from({length:40}, (_, i) => ({employee_name:'Multi Operator ' + i, allocated_to:'Excavator'})),
+   };
+   return is_attendance.render_absenteeism(report, '2098-12-18 06:01')
+       .map(c => ({height:c.height, texts:c.__texts, label:c.getAttribute('aria-label')}));
+  });
+  assert(multi.length > 1);
+  assert(multi.every(c => c.height <= 2400 && c.texts.includes('TOTAL OPERATORS AVAILABLE: 44')));
+  assert(multi[0].texts.includes('MULTI-SKILLED: 42 AVAILABLE · 40 ALLOCATED · 2 UNALLOCATED'));
+  assert(multi.some(c => c.texts.includes('ALLOCATED TO') && c.texts.includes('Multi Operator 39')));
+  assert(multi.some(c => c.label.includes('Multi Operator 39: allocated to Excavator')));
   console.log('PASS renderer: ordinary, 1000-character and newline-heavy remarks; height-based pagination; all rows represented; PNG blobs render within 1800×2400.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

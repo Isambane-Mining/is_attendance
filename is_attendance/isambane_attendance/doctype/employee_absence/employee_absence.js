@@ -13,7 +13,7 @@ async function absenteeism_update_identity(frm, cdt, cdn, field, nameField) {
 				is_active: () =>
 					cdt === "Employee Absence"
 						? frm.doc === doc
-						: frm.doc.absent_employees.some((row) => row === doc),
+						: (frm.doc[cdt === "Employee Multi Skilled Allocation" ? "multi_skilled_allocations" : "absent_employees"] || []).includes(doc),
 				set_identity: async (identity) => {
 					await frappe.model.set_value(cdt, cdn, nameField, identity.employee_name || "");
 					if (["Missing", "Inactive", "Left", "Suspended", "Unavailable"].includes(identity.status))
@@ -64,6 +64,8 @@ frappe.ui.form.on("Employee Absence", {
 		for (const field of ["supervisor", "controller"])
 			frm.set_query(field, () => ({ query: api + "employee_query" }));
 		frm.set_query("employee", "absent_employees", () => ({ query: api + "employee_query" }));
+        frm.set_query("employee", "multi_skilled_allocations", () => ({ query: api + "employee_query" }));
+        frm.set_query("allocated_to", "multi_skilled_allocations", () => ({ query: api + "category_query" }));
         for (const table of ["operator_availability", "absent_employees"])
             frm.set_query("asset_category", table, () => ({ query: api + "category_query" }));
 	},
@@ -96,4 +98,10 @@ frappe.ui.form.on("Employee Absence Detail", {
 	employee(frm, cdt, cdn) {
 		return absenteeism_update_identity(frm, cdt, cdn, "employee", "employee_name");
 	},
+});
+
+frappe.ui.form.on("Employee Multi Skilled Allocation", {
+    employee(frm, cdt, cdn) {
+        return absenteeism_update_identity(frm, cdt, cdn, "employee", "employee_name");
+    },
 });
