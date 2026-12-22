@@ -1,4 +1,7 @@
 """Absenteeism capture/report APIs. No Attendance, Leave or payroll side effects."""
+from collections import Counter
+from decimal import Decimal, InvalidOperation
+
 import frappe
 from frappe import _
 from frappe.utils import getdate, now_datetime
@@ -76,6 +79,50 @@ def resolve_employee_identity(employee, missing_ok=False):
     return dict(employee=employee, employee_name=identity.employee_name, status=identity.status)
 
 
+def validate_multi_skilled(available, rows, absent_employees):
+    try:
+        count = Decimal(str(0 if available in (None, "") else available))
+        if not count.is_finite() or count < 0 or count != count.to_integral_value():
+            raise ValueError
+    except (InvalidOperation, ValueError, TypeError):
+        frappe.throw(_("Multi-skilled operators available must be a whole number zero or greater."))
+    if len(rows) > count:
+        frappe.throw(_("Multi-skilled allocations cannot exceed the number available."))
+    seen = set(absent_employees)
+    for row in rows:
+        if not row.employee or row.allocated_to not in EQUIPMENT_CATEGORIES:
+            frappe.throw(_("Select an Employee and an Asset Category for every multi-skilled allocation."))
+        if row.employee in seen:
+            frappe.throw(_("Employee {0} is already allocated or recorded as absent on this shift.").format(row.employee))
+        row.employee_name = resolve_employee_identity(row.employee)["employee_name"]
+        seen.add(row.employee)
+    return int(count)
+
+
+def operator_report_details(doc):
+    allocations = doc.get("multi_skilled_allocations") or []
+    counts = Counter(row.allocated_to for row in allocations)
+    available = doc.get("multi_skilled_available") or 0
+    unallocated = max(0, available - len(allocations))
+    base = {row.asset_category: row.operator_count for row in doc.get("operator_availability") or []}
+    availability = [
+        dict(asset_category=CATEGORY_LABELS.get(category, category),
+             operator_count=(base.get(category) or 0) + counts[category])
+        for category in EQUIPMENT_CATEGORIES if category in base or counts[category]
+    ]
+    return dict(
+        operator_availability=availability,
+        multi_skilled_available=available,
+        multi_skilled_unallocated=unallocated,
+        multi_skilled_allocations=[
+            dict(employee=row.employee, employee_name=row.employee_name,
+                 allocated_to=CATEGORY_LABELS.get(row.allocated_to, row.allocated_to))
+            for row in allocations
+        ],
+        total_operators_available=sum(row["operator_count"] for row in availability) + unallocated,
+    )
+
+
 @frappe.whitelist()
 def get_employee_identity(employee):
     require_access('create')
@@ -136,6 +183,12 @@ def save_submission(data):
         doc.set('operator_availability', [])
         for row in data.get('operator_availability') or []:
             doc.append('operator_availability', {key: row.get(key) for key in ('name', 'asset_category', 'operator_count')})
+    if 'multi_skilled_available' in data:
+        doc.multi_skilled_available = data['multi_skilled_available']
+    if 'multi_skilled_allocations' in data:
+        doc.set('multi_skilled_allocations', [])
+        for row in data.get('multi_skilled_allocations') or []:
+            doc.append('multi_skilled_allocations', {key: row.get(key) for key in ('name', 'employee', 'allocated_to')})
     doc.set('absent_employees', [])
     for row in data.get('absent_employees') or []:
         doc.append('absent_employees', {key: row.get(key) for key in ('name', 'asset_category', 'employee', 'absence_type', 'remarks', 'leave_application_verified')})
@@ -168,8 +221,8 @@ def generate_report(from_date, to_date, site=None, shift=None):
         doc.check_permission('read')
         reports.append({key: doc.get(key) for key in
                         ('name', 'site', 'date', 'shift', 'supervisor_name', 'controller_name', 'owner', 'docstatus', 'submitted_on', 'legacy_absence_record')})
+        reports[-1].update(operator_report_details(doc))
         reports[-1].update(total_absent=len(doc.absent_employees),
-                             operator_availability=[dict(asset_category=CATEGORY_LABELS.get(r.asset_category, r.asset_category), operator_count=r.operator_count) for r in doc.get('operator_availability', [])],
                              captured_by=frappe.db.get_value('User', doc.owner, 'full_name') or doc.owner,
                              absent_employees=[{key: row.get(key) for key in ('employee', 'employee_name', 'asset_category', 'absence_type', 'leave_application_verified', 'remarks')}
                                                for row in doc.absent_employees])

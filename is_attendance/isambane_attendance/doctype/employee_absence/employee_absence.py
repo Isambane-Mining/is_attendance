@@ -10,7 +10,7 @@ from frappe.model.naming import make_autoname
 from frappe.utils import getdate, get_link_to_form, now_datetime, cint
 from is_attendance.controllers.absenteeism import (
     ABSENCE_TYPES, LEGACY_ABSENCE_TYPES, EQUIPMENT_CATEGORIES,
-    check_site, resolve_employee_identity,
+    check_site, resolve_employee_identity, validate_multi_skilled,
 )
 
 # Context-local server authority cannot be supplied through a client document/flags.
@@ -41,7 +41,7 @@ class EmployeeAbsence(Document):
         if self.shift not in ('Day', 'Night'):
             frappe.throw(_('Shift must be Day or Night.'))
         # Reject borrowed child IDs through either the form or the legacy save API.
-        for table in ('operator_availability', 'absent_employees'):
+        for table in ('operator_availability', 'absent_employees', 'multi_skilled_allocations'):
             row_names = set()
             for row in self.get(table, []):
                 if row.name and row.name in row_names:
@@ -83,6 +83,9 @@ class EmployeeAbsence(Document):
                 frappe.throw(_('Row {0}: Remarks cannot exceed 1,000 characters.').format(row.idx))
             seen.add(row.employee)
             row.employee_name = resolve_employee_identity(row.employee)['employee_name']
+        self.multi_skilled_available = validate_multi_skilled(
+            self.get('multi_skilled_available'), self.get('multi_skilled_allocations') or [], seen,
+        )
         for field in ('supervisor', 'controller'):
             self.set(field + '_name', resolve_employee_identity(self.get(field))['employee_name'] if self.get(field) else '')
         self.total_absent = len(self.absent_employees)

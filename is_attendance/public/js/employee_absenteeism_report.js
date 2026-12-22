@@ -36,10 +36,21 @@ is_attendance.render_absenteeism = function (report, generatedOn) {
 	}
 	const operational = Array.isArray(report.operator_availability) && (report.operator_availability.length > 0 || !report.legacy_absence_record);
     const availability = report.operator_availability || [];
-    const availabilityHeight = operational ? 54 + (availability.length || 1) * 36 + 44 : 0;
+    const allocations = report.multi_skilled_allocations || [];
+    const multiSummary = report.multi_skilled_available
+        ? "MULTI-SKILLED: " + report.multi_skilled_available + " AVAILABLE · " + allocations.length
+          + " ALLOCATED · " + report.multi_skilled_unallocated + " UNALLOCATED"
+        : "";
+    const totalOperators = report.total_operators_available
+        ?? availability.reduce((sum, row) => sum + Number(row.operator_count || 0), 0);
+    const availabilityHeight = operational ? 54 + (availability.length || 1) * 36 + 44 + (multiSummary ? 40 : 0) : 0;
     const columns = operational
         ? [{label:"EMPLOYEE",x:0,width:420}, {label:"ASSET CATEGORY",x:420,width:300}, {label:"ABSENCE TYPE",x:720,width:240}, {label:"LEAVE VERIFIED",x:960,width:240}]
         : [{label:"EMPLOYEE",x:0,width:380}, {label:"ABSENCE TYPE",x:380,width:340}, {label:"REMARKS",x:720,width:480}];
+    const allocationColumns = [
+        {label:"MULTI-SKILLED EMPLOYEE",x:0,width:650},
+        {label:"ALLOCATED TO",x:650,width:550},
+    ];
     const supervisor = wrap("SUPERVISOR: " + (report.supervisor_name || "—"), 560);
 	const controller = wrap("CONTROLLER: " + (report.controller_name || "—"), 560);
 	const peopleHeight = Math.max(supervisor.length, controller.length) * lineHeight + 32;
@@ -48,7 +59,7 @@ is_attendance.render_absenteeism = function (report, generatedOn) {
 	const ownerLines = wrap("Captured by: " + report.captured_by, 600);
 	const footerHeight = Math.max(operational ? 100 : 70, ownerLines.length * lineHeight + 24);
 	const headerHeight = 80 + 62 + siteHeight + 56 + 56 + peopleHeight + availabilityHeight + 70 + 54;
-	const contentHeight = pageHeight - headerHeight - footerHeight;
+	const contentHeight = pageHeight - headerHeight - footerHeight - (allocations.length ? 54 : 0);
 	const pages = [[]];
 	let remaining = contentHeight;
 	const nextPage = () => {
@@ -80,8 +91,26 @@ is_attendance.render_absenteeism = function (report, generatedOn) {
 			offset += take;
 		}
 	}
+    for (const allocation of allocations) {
+        const cells = [allocation.employee_name || allocation.employee, allocation.allocated_to]
+            .map((value, i) => wrap(value, allocationColumns[i].width - padding * 2));
+        const count = Math.max(...cells.map(c => c.length));
+        for (let offset = 0; offset < count;) {
+            let capacity = Math.floor((remaining - 24) / lineHeight);
+            if (capacity < 1) {
+                nextPage();
+                capacity = Math.floor((remaining - 24) / lineHeight);
+            }
+            const take = Math.min(capacity, count - offset);
+            const part = cells.map(c => c.slice(offset, offset + take));
+            const height = Math.max(...part.map(c => c.length)) * lineHeight + 24;
+            pages[pages.length - 1].push({cells: part, height, allocation});
+            remaining -= height;
+            offset += take;
+        }
+    }
 	return pages.map((rows, page) => {
-		const height = headerHeight + rows.reduce((sum, row) => sum + row.height, 0) + footerHeight;
+		const height = headerHeight + rows.reduce((sum, row) => sum + row.height, 0) + footerHeight + (rows.some(r => r.allocation) ? 54 : 0);
 		const canvas = document.createElement("canvas");
 		canvas.width = width * 1.5;
 		canvas.height = height * 1.5;
@@ -92,8 +121,8 @@ is_attendance.render_absenteeism = function (report, generatedOn) {
 				report.total_absent
 			}. ${rows
 				.map(
-					({ employee: r }) =>
-						`${r.employee_name || r.employee}: ${r.absence_type}. ${r.asset_category || ""} ${r.leave_application_verified ? "Verified" : "Not verified"}. ${r.remarks || ""}`
+					({ employee: r, allocation }) =>
+                        allocation ? (allocation.employee_name || allocation.employee) + ": allocated to " + allocation.allocated_to : `${r.employee_name || r.employee}: ${r.absence_type}. ${r.asset_category || ""} ${r.leave_application_verified ? "Verified" : "Not verified"}. ${r.remarks || ""}`
 				)
 				.join("; ")}. ${availability.map(r => `${r.asset_category}: ${r.operator_count}`).join("; ")}`
 		);
@@ -146,7 +175,8 @@ is_attendance.render_absenteeism = function (report, generatedOn) {
                 textLines([row.asset_category], padding, y + 26);
                 ctx.textAlign = "right"; ctx.fillText(String(row.operator_count), width-padding, y+26); y += 36;
             }
-            band("TOTAL OPERATORS AVAILABLE: " + availability.reduce((sum, row) => sum + row.operator_count, 0), 44, "#deedf4", "#111", 24);
+            if (multiSummary) band(multiSummary, 40, "#fff", "#111", 22);
+            band("TOTAL OPERATORS AVAILABLE: " + totalOperators, 44, "#deedf4", "#111", 24);
         }
         band("TOTAL ABSENT: " + report.total_absent, 70, "#daf1c9", "#072f00", 32);
 		ctx.fillStyle = "#1d4770";
@@ -156,14 +186,26 @@ is_attendance.render_absenteeism = function (report, generatedOn) {
 		ctx.textAlign = "left";
         columns.forEach(col => ctx.fillText(col.label, col.x + padding, y + 35));
 		y += 54;
-		rows.forEach(({ cells, height: h }, i) => {
+        let allocationHeadingDrawn = false;
+		rows.forEach(({ cells, height: h, allocation }, i) => {
+            const rowColumns = allocation ? allocationColumns : columns;
+            if (allocation && !allocationHeadingDrawn) {
+                ctx.fillStyle = "#1d4770";
+                ctx.fillRect(0, y, width, 54);
+                ctx.fillStyle = "#fff";
+                ctx.font = "bold 23px Arial";
+                ctx.textAlign = "left";
+                rowColumns.forEach(col => ctx.fillText(col.label, col.x + padding, y + 35));
+                y += 54;
+                allocationHeadingDrawn = true;
+            }
 			cells.forEach((lines, col) => {
-				const x = columns[col].x;
+				const x = rowColumns[col].x;
 				ctx.fillStyle = i % 2 ? "#f4f7fa" : "#fff";
-				ctx.fillRect(x, y, columns[col].width, h);
+				ctx.fillRect(x, y, rowColumns[col].width, h);
 				textLines(lines, x + padding, y + 32);
 				ctx.strokeStyle = "#81909c";
-				ctx.strokeRect(x, y, columns[col].width, h);
+				ctx.strokeRect(x, y, rowColumns[col].width, h);
 			});
 			y += h;
 		});
